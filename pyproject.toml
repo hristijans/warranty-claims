@@ -1,0 +1,60 @@
+[project]
+name = "warranty-claims"
+version = "0.0.0"
+description = "Warranty claims monorepo (uv workspace root)"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "engine",
+    "backend",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8",
+    "pytest-django>=4.9",
+    "pytest-env>=1.1",
+    "import-linter>=2.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["engine", "backend"]
+
+[tool.uv.sources]
+engine = { workspace = true }
+backend = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["frontend/node_modules", "documents", "_bmad", ".claude"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DJ"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "health", "engine", "backend"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+ignore_missing_imports = true
+explicit_package_bases = true
+mypy_path = ["engine/src", "backend"]
+exclude = ["frontend/", "documents/", "_bmad/", "\\.claude/"]
+
+[tool.pytest.ini_options]
+testpaths = ["engine/tests", "backend/tests", "tests"]
+pythonpath = ["backend"]
+DJANGO_SETTINGS_MODULE = "config.settings"
+# Dummy, non-secret values so settings import under test; real values come from the environment.
+env = [
+    "DJANGO_SECRET_KEY=test-only-not-a-secret",
+    "POSTGRES_HOST=localhost",
+    "POSTGRES_DB=test",
+    "POSTGRES_APP_USER=test",
+    "POSTGRES_APP_PASSWORD=test",
+]

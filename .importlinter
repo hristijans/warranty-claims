@@ -1,0 +1,31 @@
+[importlinter]
+root_packages =
+    engine
+    config
+    health
+include_external_packages = True
+
+[importlinter:contract:engine-is-pure]
+name = engine imports nothing from the repo and no framework/DB/network
+type = forbidden
+source_modules =
+    engine
+forbidden_modules =
+    config
+    health
+    django
+    ninja
+    fastapi
+    psycopg
+    requests
+    httpx
+    sqlalchemy
+
+[importlinter:contract:backend-uses-engine-public-api]
+name = backend imports engine only via its public package
+type = forbidden
+source_modules =
+    config
+    health
+forbidden_modules =
+    engine.*

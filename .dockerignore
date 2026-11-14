@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+**/node_modules
+**/__pycache__
+documents
+_bmad
+_bmad-output
+.claude
+.idea
