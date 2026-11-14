@@ -3,6 +3,8 @@ root_packages =
     engine
     config
     health
+    accounts
+    catalog
 include_external_packages = True
 
 [importlinter:contract:engine-is-pure]
@@ -13,6 +15,8 @@ source_modules =
 forbidden_modules =
     config
     health
+    accounts
+    catalog
     django
     ninja
     fastapi
@@ -27,5 +31,7 @@ type = forbidden
 source_modules =
     config
     health
+    accounts
+    catalog
 forbidden_modules =
     engine.*

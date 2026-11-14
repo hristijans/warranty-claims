@@ -32,11 +32,14 @@ line-length = 100
 target-version = "py313"
 extend-exclude = ["frontend/node_modules", "documents", "_bmad", ".claude"]
 
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/*.py" = ["E501"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "DJ"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "health", "engine", "backend"]
+known-first-party = ["config", "health", "accounts", "catalog", "engine", "backend"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -44,12 +47,15 @@ strict = true
 ignore_missing_imports = true
 explicit_package_bases = true
 mypy_path = ["engine/src", "backend"]
-exclude = ["frontend/", "documents/", "_bmad/", "\\.claude/"]
+# Django ships no type stubs, so its classes and decorators are Any.
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
+exclude = ["frontend/", "documents/", "_bmad/", "\\.claude/", "/migrations/"]
 
 [tool.pytest.ini_options]
 testpaths = ["engine/tests", "backend/tests", "tests"]
 pythonpath = ["backend"]
-DJANGO_SETTINGS_MODULE = "config.settings"
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
 # Dummy, non-secret values so settings import under test; real values come from the environment.
 env = [
     "DJANGO_SECRET_KEY=test-only-not-a-secret",
@@ -57,4 +63,5 @@ env = [
     "POSTGRES_DB=test",
     "POSTGRES_APP_USER=test",
     "POSTGRES_APP_PASSWORD=test",
+    "DJANGO_INSECURE_COOKIES=1",
 ]

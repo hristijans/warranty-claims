@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from .env import optional, require
+from config.env import optional, require
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 SECRET_KEY = require("DJANGO_SECRET_KEY")
 DEBUG = optional("DJANGO_DEBUG", "0") == "1"
@@ -11,12 +11,19 @@ ALLOWED_HOSTS = [h.strip() for h in _hosts.split(",") if h.strip()]
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
+    "django.contrib.auth",
+    "django.contrib.sessions",
+    "accounts",
+    "catalog",
     "health",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -33,6 +40,18 @@ DATABASES = {
         "OPTIONS": {"connect_timeout": 3},
     }
 }
+
+AUTH_USER_MODEL = "accounts.User"
+
+# Server-side session auth (cookie + CSRF), same-site behind a reverse proxy.
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_AGE = int(optional("SESSION_COOKIE_AGE_SECONDS", "28800"))
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_HTTPONLY = False  # the SPA reads this cookie to send X-CSRFToken
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True

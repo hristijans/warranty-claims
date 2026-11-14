@@ -12,6 +12,14 @@ curl -fs localhost:8000/health/ready
 
 Postgres init scripts run only on an empty volume: after changing DB credentials in `.env`, run `docker compose down -v`.
 
+## First accounts
+
+Set the `SEED_*` variables in `.env` (admin and technician required, builder optional), then run:
+
+```bash
+docker compose exec backend python manage.py seed_initial_data
+```
+
 Frontend: http://localhost:5173 (proxies `/api` to the backend).
 
 ## Checks

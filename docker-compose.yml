@@ -19,6 +19,24 @@ services:
       timeout: 3s
       retries: 20
 
+  # One-shot: runs migrations as the schema-owner role. The running backend stays on the app role.
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      # Settings read DB credentials from POSTGRES_APP_*; this service maps the owner role onto them.
+      POSTGRES_APP_USER: ${POSTGRES_OWNER_USER:?POSTGRES_OWNER_USER is required}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build:
       context: .
@@ -26,6 +44,14 @@ services:
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
       DJANGO_DEBUG: "1"
+      DJANGO_INSECURE_COOKIES: "1" # dev runs over plain http
+      SESSION_COOKIE_AGE_SECONDS: ${SESSION_COOKIE_AGE_SECONDS:-28800}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_TECHNICIAN_USERNAME: ${SEED_TECHNICIAN_USERNAME:-}
+      SEED_TECHNICIAN_PASSWORD: ${SEED_TECHNICIAN_PASSWORD:-}
+      SEED_BUILDER_USERNAME: ${SEED_BUILDER_USERNAME:-}
+      SEED_BUILDER_PASSWORD: ${SEED_BUILDER_PASSWORD:-}
       POSTGRES_HOST: postgres
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
@@ -35,6 +61,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
