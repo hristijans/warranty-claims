@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DataTable from '@/components/DataTable.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { CLAIM_STATUSES, EMPTY_STATES, POLICY_STATUSES } from '@/components/types'
@@ -11,6 +12,17 @@ const confirmOpen = ref(false)
 const deleteOpen = ref(false)
 const secondOpen = ref(false)
 const last = ref('')
+const tableColumns = [
+  { key: 'id', header: 'ID', searchable: true, mono: true },
+  { key: 'name', header: 'Name', searchable: true },
+  { key: 'created', header: 'Created' },
+]
+const tableRows = Array.from({ length: 60 }, (_, i) => ({
+  id: `BR-${String(i + 1).padStart(3, '0')}`,
+  name: i % 2 ? `Brand ${i + 1}` : `brand ${i + 1}`,
+  created: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+}))
+const clicked = ref('')
 const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
 </script>
 
@@ -36,6 +48,20 @@ const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
       <EmptyState v-bind="EMPTY_STATES.claims" />
       <EmptyState v-bind="EMPTY_STATES.review" />
       <EmptyState v-bind="EMPTY_STATES.policies" />
+    </section>
+
+    <h2>data-table</h2>
+    <section class="stack">
+      <DataTable :columns="tableColumns" :rows="tableRows" sort-key="created" @row-click="clicked = $event" />
+      <p class="muted">Clicked row: {{ clicked || 'none' }}</p>
+      <h3>loading</h3>
+      <DataTable :columns="tableColumns" :rows="[]" sort-key="created" loading />
+      <h3>error</h3>
+      <DataTable :columns="tableColumns" :rows="[]" sort-key="created" error="Could not load brands." @retry="last = 'retry'" />
+      <h3>empty</h3>
+      <DataTable :columns="tableColumns" :rows="[]" sort-key="created">
+        <template #empty><EmptyState title="No brands yet." /></template>
+      </DataTable>
     </section>
 
     <h2>confirm-dialog</h2>

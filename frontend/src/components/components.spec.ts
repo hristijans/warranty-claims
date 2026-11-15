@@ -6,6 +6,7 @@ import { h, nextTick, ref } from 'vue'
 import { primeVueOptions } from '@/theme/graphite'
 import Banner from './Banner.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import DataTable from './DataTable.vue'
 import EmptyState from './EmptyState.vue'
 import StatusBadge from './StatusBadge.vue'
 import { CLAIM_STATUSES, EMPTY_STATES, POLICY_STATUSES, STATUS_TONE, type EmptyStateProps, type Status } from './types'
@@ -252,5 +253,125 @@ describe('confirm-dialog', () => {
     expect(w.emitted('update:open')).toBeUndefined()
     await w.setProps({ open: false })
     w.unmount()
+  })
+})
+
+describe('data-table', () => {
+  const columns = [
+    { key: 'id', header: 'ID', searchable: true, mono: true },
+    { key: 'name', header: 'Name', searchable: true },
+    { key: 'note', header: 'Note' },
+  ]
+  const mk = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `R${i + 1}`,
+      name: i === 2 ? 'AbCdef' : `Item ${i + 1}`,
+      note: 'zzz',
+      at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+    }))
+  const m = (props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) =>
+    mount(DataTable, { props: { columns, rows: mk(3), sortKey: 'at', ...props }, slots: slots as never, global })
+  const ids = (w: ReturnType<typeof m>) => w.findAll('tbody tr').map((r) => r.find('td').text())
+
+  it('renders header, mono ID and slotted cell', () => {
+    const seen: unknown[] = []
+    const w = mount(DataTable, {
+      props: { columns, rows: mk(3), sortKey: 'at' },
+      slots: {
+        'cell-note': (p: { row: { id: string }; value: unknown }) => {
+          seen.push({ row: p.row.id, value: p.value })
+          return h('b', { class: 'x' }, `${p.row.id}!`)
+        },
+      },
+      global,
+    })
+    expect(w.findAll('th').map((t) => t.text())).toEqual(['ID', 'Name', 'Note'])
+    expect(w.find('td .dt-mono').exists()).toBe(true)
+    expect(w.findAll('.x').map((x) => x.text())).toEqual(['R3!', 'R2!', 'R1!'])
+    expect(seen[0]).toEqual({ row: 'R3', value: 'zzz' })
+  })
+  it('emits row-click with id', async () => {
+    const w = m()
+    await w.findAll('tbody tr')[0].trigger('click')
+    expect(w.emitted('row-click')![0]).toEqual(['R3'])
+  })
+  it('row Enter and Space emit row-click', async () => {
+    const w = m()
+    const tr = w.findAll('tbody tr')[1]
+    expect(tr.attributes('tabindex')).toBe('0')
+    await tr.trigger('keydown', { key: 'Enter' })
+    await tr.trigger('keydown', { key: ' ' })
+    expect(w.emitted('row-click')).toEqual([['R2'], ['R2']])
+  })
+  it('hides search and count while loading or failed', () => {
+    expect(m({ loading: true }).find('.dt-search').exists()).toBe(false)
+    expect(m({ error: 'x' }).find('.dt-search').exists()).toBe(false)
+    expect(m().find('.dt-search').exists()).toBe(true)
+  })
+  it('search resets to page 1', async () => {
+    const w = m({ rows: mk(60) })
+    await w.findAll('.dt-pager button').find((b) => b.text() === '2')!.trigger('click')
+    expect(w.find('.dt-range').text()).toBe('Rows 26-50 of 60')
+    await w.find('input').setValue('item')
+    expect(w.find('.dt-range').text()).toBe('Rows 1-25 of 59')
+  })
+  it('shows plural counts', async () => {
+    const w = m()
+    expect(w.find('.dt-count').text()).toBe('3 results')
+    await w.find('input').setValue('nomatch')
+    expect(w.find('.dt-count').text()).toBe('0 results')
+  })
+  it('searches case-insensitively, shows count, resets page', async () => {
+    const w = m({ rows: mk(60) })
+    await w.findAll('.dt-pager button').at(-1)!.trigger('click')
+    await w.find('input').setValue('abc')
+    expect(ids(w)).toEqual(['R3'])
+    expect(w.find('.dt-count').text()).toBe('1 result')
+    expect(w.find('.dt-pager').exists()).toBe(false)
+  })
+  it('hides search when no column is searchable', () => {
+    expect(m({ columns: [{ key: 'id', header: 'ID' }] }).find('input').exists()).toBe(false)
+  })
+  it('shows the empty slot when nothing matches', async () => {
+    const w = m({}, { empty: '<p class="none">None</p>' })
+    await w.find('input').setValue('nomatch')
+    expect(w.find('.none').exists()).toBe(true)
+    expect(w.find('table').exists()).toBe(false)
+  })
+  it('sorts newest first, asc overrides', () => {
+    expect(ids(m())).toEqual(['R3', 'R2', 'R1'])
+    expect(ids(m({ sortDirection: 'asc' }))).toEqual(['R1', 'R2', 'R3'])
+  })
+  it('pages at 25', async () => {
+    const w = m({ rows: mk(60) })
+    expect(w.find('.dt-range').text()).toBe('Rows 1-25 of 60')
+    const btn = (l: string) => w.findAll('.dt-pager button').find((b) => b.text() === l)!
+    expect(btn('Previous').attributes('disabled')).toBeDefined()
+    await btn('3').trigger('click')
+    expect(w.find('.dt-range').text()).toBe('Rows 51-60 of 60')
+    expect(btn('Next').attributes('disabled')).toBeDefined()
+    expect(btn('3').classes()).toContain('dt-page-current')
+    await btn('Previous').trigger('click')
+    await btn('Previous').trigger('click')
+    await btn('Next').trigger('click')
+    expect(w.find('.dt-range').text()).toBe('Rows 26-50 of 60')
+    await btn('Previous').trigger('click')
+    expect(w.find('.dt-range').text()).toBe('Rows 1-25 of 60')
+  })
+  it('has no pagination for 25 rows', () => {
+    expect(m({ rows: mk(25) }).find('.dt-pager').exists()).toBe(false)
+  })
+  it('loading shows skeleton rows with header', () => {
+    const w = m({ loading: true })
+    expect(w.findAll('th')).toHaveLength(3)
+    expect(w.findAll('.dt-skeleton').length).toBeGreaterThan(0)
+  })
+  it('error shows danger banner with Retry', async () => {
+    const w = m({ error: 'Could not load.' })
+    expect(w.find('.banner-danger').text()).toContain('Could not load.')
+    expect(w.findAll('tbody tr')).toHaveLength(1)
+    expect(w.find('tbody tr .banner').exists()).toBe(true)
+    await w.find('.banner button').trigger('click')
+    expect(w.emitted('retry')).toHaveLength(1)
   })
 })

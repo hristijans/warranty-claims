@@ -51,3 +51,18 @@ export const EMPTY_STATES = {
   review: { title: 'Nothing awaiting review.' },
   policies: { title: 'No policies uploaded.', action: { label: 'Upload policy' } },
 } as const satisfies Record<string, EmptyStateProps>
+
+export interface DataTableColumn {
+  key: string
+  header: string
+  searchable?: boolean
+  /** ID column: mono-strong type. */
+  mono?: boolean
+}
+
+export interface DataTableRow {
+  id: string
+  [key: string]: unknown
+}
+
+export const PAGE_SIZE = 25
