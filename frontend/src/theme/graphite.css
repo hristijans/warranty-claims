@@ -28,3 +28,94 @@ body {
   color: var(--p-graphite-danger);
   font-size: var(--p-graphite-typography-caption-font-size);
 }
+
+/* Focus: every interactive element shows the accent ring. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: var(--p-graphite-spacing-focus-ring-width) solid var(--p-graphite-accent);
+  outline-offset: var(--p-graphite-spacing-focus-ring-width);
+}
+
+/* App shell */
+.shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.shell-nav {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--p-graphite-spacing-nav-width);
+  display: flex;
+  flex-direction: column;
+  padding: var(--p-graphite-spacing-3);
+  background: var(--p-graphite-surface);
+  border-right: 1px solid var(--p-graphite-border);
+  overflow-y: auto;
+}
+
+.shell-brand {
+  color: var(--p-graphite-accent);
+  font-size: var(--p-graphite-typography-title-font-size);
+  font-weight: var(--p-graphite-typography-title-font-weight);
+  padding: var(--p-graphite-spacing-2);
+  margin-bottom: var(--p-graphite-spacing-3);
+}
+
+.nav-label {
+  color: var(--p-graphite-muted);
+  font-size: var(--p-graphite-typography-label-font-size);
+  letter-spacing: var(--p-graphite-typography-label-letter-spacing);
+  text-transform: uppercase;
+  padding: var(--p-graphite-spacing-3) var(--p-graphite-spacing-2) var(--p-graphite-spacing-1);
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--nav-row, var(--p-graphite-spacing-row-height));
+  padding: 0 var(--p-graphite-spacing-2);
+  border: 0;
+  border-radius: var(--p-graphite-radii-md);
+  background: transparent;
+  color: var(--p-graphite-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  color: var(--p-graphite-text);
+}
+
+.nav-item-active {
+  background: var(--p-graphite-accent-tint);
+  color: var(--p-graphite-text);
+}
+
+.nav-signout {
+  margin-top: auto;
+}
+
+.shell-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.screen {
+  padding: var(--p-graphite-spacing-6);
+}

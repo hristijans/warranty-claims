@@ -2,6 +2,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 
 const backend = process.env.BACKEND_URL ?? 'http://localhost:8000'
 
@@ -11,5 +12,5 @@ export default defineConfig({
   server: {
     proxy: { '/api': { target: backend, changeOrigin: true } },
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', exclude: [...configDefaults.exclude, '**/*.browser.spec.ts'] },
 })

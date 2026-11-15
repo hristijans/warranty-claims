@@ -1,10 +1,5 @@
-<script setup lang="ts">
-import SignOutButton from './SignOutButton.vue'
-</script>
-
 <template>
-  <main>
+  <main class="screen">
     <h1>You do not have access.</h1>
-    <SignOutButton />
   </main>
 </template>

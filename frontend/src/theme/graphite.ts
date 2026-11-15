@@ -165,6 +165,25 @@ export function createGraphitePreset(overrides: { colors?: Partial<typeof colors
   color: ${v('muted')};
 }`,
         },
+        datatable: {
+          bodyCell: { padding: `0 ${spacing['3']}` },
+          row: { background: c.bg, hoverBackground: c.surface, color: c.text },
+          css: () => `
+.p-datatable { --graphite-row: ${v('spacing-row-height')}; }
+.p-datatable.p-datatable-sm { --graphite-row: ${v('spacing-row-height-compact')}; }
+.p-datatable.p-datatable-lg { --graphite-row: ${v('spacing-row-height-comfortable')}; }
+.p-datatable-tbody > tr > td { box-sizing: border-box; height: var(--graphite-row); padding-top: 0; padding-bottom: 0; }`,
+        },
+        select: {
+          root: { background: c.bg, borderColor: c.border, color: c.text, borderRadius: radii.sm, shadow: 'none' },
+          overlay: { background: c.surface, borderColor: c.border, color: c.text, shadow: shadows.menu },
+          option: { padding: `0 ${spacing['3']}`, selectedBackground: c.accentTint, selectedColor: c.text },
+          css: () => `
+.p-select { --graphite-row: ${v('spacing-row-height')}; }
+.p-select.p-select-sm { --graphite-row: ${v('spacing-row-height-compact')}; }
+.p-select.p-select-lg { --graphite-row: ${v('spacing-row-height-comfortable')}; }
+.p-select-option { box-sizing: border-box; display: flex; align-items: center; height: var(--graphite-row, ${v('spacing-row-height')}); }`,
+        },
         inputtext: {
           root: {
             background: c.bg,

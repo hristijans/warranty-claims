@@ -19,18 +19,20 @@ export const routes = [
   { path: '/', name: 'home', component: () => import('@/views/ForbiddenView.vue'), meta: {} },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
   { path: '/forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: {} },
-  {
-    path: '/claims/new',
-    name: 'new-claim',
-    component: () => import('@/views/NewClaimView.vue'),
-    meta: { roles: ['technician'] },
-  },
-  {
-    path: '/customers',
-    name: 'customers',
-    component: () => import('@/views/CustomersView.vue'),
-    meta: { roles: ['admin'] },
-  },
+  ...[
+    { path: '/claims/new', name: 'new-claim', title: 'New claim', roles: ['technician'] },
+    { path: '/claims', name: 'my-claims', title: 'My claims', roles: ['technician'] },
+    { path: '/customers', name: 'customers', title: 'Customers', roles: ['technician', 'admin'] },
+    { path: '/policies', name: 'policies', title: 'Policies', roles: ['admin'] },
+    { path: '/brands', name: 'brands', title: 'Brands and types', roles: ['admin'] },
+    { path: '/review', name: 'review', title: 'Awaiting review', roles: ['admin'] },
+    { path: '/all-claims', name: 'all-claims', title: 'All claims', roles: ['admin'] },
+  ].map(({ path, name, title, roles }) => ({
+    path,
+    name,
+    component: () => import('@/views/PlaceholderView.vue'),
+    meta: { title, roles },
+  })),
   ...(import.meta.env.DEV
     ? [{ path: '/theme-sample', name: 'theme-sample', component: () => import('@/views/ThemeSampleView.vue'), meta: {} }]
     : []),
@@ -41,6 +43,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     roles?: string[]
+    title?: string
   }
 }
 

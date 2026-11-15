@@ -116,7 +116,7 @@ describe('login', () => {
 describe('routing and roles', () => {
   it('shows the access page for a wrong role without looping', async () => {
     stubApi({ 'GET /api/auth/me': () => json(200, tech) })
-    const { wrapper, router } = await mountApp('/customers')
+    const { wrapper, router } = await mountApp('/policies')
     expect(router.currentRoute.value.name).toBe('forbidden')
     expect(wrapper.text()).toContain('You do not have access.')
   })

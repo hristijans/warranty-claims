@@ -56,3 +56,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npx vitest run
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run test:browser
