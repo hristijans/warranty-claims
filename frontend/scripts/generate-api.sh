@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Regenerate the committed OpenAPI schema and TypeScript types. Single path for dev and CI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Dummy, non-secret values so Django settings import; schema export never touches the database.
+(
+  cd ../backend
+  DJANGO_SECRET_KEY=schema-export-only POSTGRES_HOST=localhost POSTGRES_DB=schema \
+    POSTGRES_APP_USER=schema POSTGRES_APP_PASSWORD=schema \
+    uv run python manage.py export_openapi_schema --api accounts.api.api --indent 2
+) > openapi/auth.json.tmp
+mv openapi/auth.json.tmp openapi/auth.json
+
+mkdir -p src/api/generated
+npx openapi-typescript openapi/auth.json -o src/api/generated/schema.d.ts

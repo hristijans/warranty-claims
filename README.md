@@ -22,6 +22,16 @@ docker compose exec backend python manage.py seed_initial_data
 
 Frontend: http://localhost:5173 (proxies `/api` to the backend).
 
+## API client
+
+The SPA talks to the backend only through a TypeScript client generated from the Ninja OpenAPI schema. After changing any API route or schema, regenerate and commit:
+
+```bash
+cd frontend && npm run generate:api   # exports frontend/openapi/auth.json via uv, then writes src/api/generated/
+```
+
+CI regenerates both and fails on any diff.
+
 ## Checks
 
 ```bash

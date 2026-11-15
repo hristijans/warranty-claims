@@ -45,7 +45,14 @@ jobs:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.12"
+      - run: uv sync --locked
+        working-directory: .
       - run: npm ci
+      - name: Generated API client is current
+        run: npm run generate:api && git diff --exit-code -- . && test -z "$(git status --porcelain -- .)"
       - run: npm run typecheck
       - run: npm run build
       - run: npx vitest run
