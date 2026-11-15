@@ -1,0 +1,22 @@
+from dataclasses import dataclass
+
+from django.http import HttpRequest
+
+from accounts.models import User
+
+KIND_USER = "user"
+
+
+@dataclass(frozen=True)
+class Principal:
+    kind: str
+    id: str
+    on_behalf_of: str | None = None
+
+
+def principal_from_request(request: HttpRequest) -> Principal:
+    """The principal always comes from the session, never from the request body."""
+    user = getattr(request, "auth", None)
+    if not isinstance(user, User):
+        raise TypeError("command endpoints must be guarded by an auth callable")
+    return Principal(kind=KIND_USER, id=str(user.pk))

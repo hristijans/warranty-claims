@@ -5,6 +5,7 @@ root_packages =
     health
     accounts
     catalog
+    commands
 include_external_packages = True
 
 [importlinter:contract:engine-is-pure]
@@ -17,6 +18,7 @@ forbidden_modules =
     health
     accounts
     catalog
+    commands
     django
     ninja
     fastapi
@@ -33,5 +35,6 @@ source_modules =
     health
     accounts
     catalog
+    commands
 forbidden_modules =
     engine.*

@@ -15,6 +15,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "ninja",
     "accounts",
+    "commands",
     "catalog",
     "health",
 ]
