@@ -1,10 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import PrimeVue from 'primevue/config'
 import { vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 
 import App from './App.vue'
 import { createAppRouter } from './router'
+import { primeVueOptions } from './theme/graphite'
 
 export type Handler = (req: Request) => Response | Promise<Response>
 
@@ -31,7 +33,7 @@ export async function mountApp(path: string) {
   setActivePinia(pinia)
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
-  const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(App, { global: { plugins: [pinia, router, [PrimeVue, primeVueOptions]] } })
   await router.isReady()
   await flushPromises()
   return { wrapper, router, pinia }

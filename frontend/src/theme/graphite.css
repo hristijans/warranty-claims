@@ -1,0 +1,30 @@
+/* Token-only styles: every value comes from the preset's --p-graphite-* variables. */
+html,
+body {
+  margin: 0;
+  background: var(--p-graphite-bg);
+  color: var(--p-graphite-text);
+  color-scheme: dark;
+  font-family: var(--p-graphite-typography-body-font-family);
+  font-size: var(--p-graphite-typography-body-font-size);
+  line-height: var(--p-graphite-typography-body-line-height);
+}
+
+.mono {
+  font-family: var(--p-graphite-typography-mono-font-family);
+  font-size: var(--p-graphite-typography-mono-font-size);
+  line-height: var(--p-graphite-typography-mono-line-height);
+}
+
+.field-label {
+  display: block;
+  color: var(--p-graphite-muted);
+  font-size: var(--p-graphite-typography-label-font-size);
+  letter-spacing: var(--p-graphite-typography-label-letter-spacing);
+  text-transform: uppercase;
+}
+
+.field-error {
+  color: var(--p-graphite-danger);
+  font-size: var(--p-graphite-typography-caption-font-size);
+}

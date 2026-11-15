@@ -31,6 +31,9 @@ export const routes = [
     component: () => import('@/views/CustomersView.vue'),
     meta: { roles: ['admin'] },
   },
+  ...(import.meta.env.DEV
+    ? [{ path: '/theme-sample', name: 'theme-sample', component: () => import('@/views/ThemeSampleView.vue'), meta: {} }]
+    : []),
   { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
 ]
 

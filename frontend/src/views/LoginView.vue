@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -39,26 +41,41 @@ async function submit() {
 </script>
 
 <template>
-  <main>
+  <main class="login">
     <h1>Sign in</h1>
     <form @submit.prevent="submit">
-      <div>
-        <label for="username">Username</label>
-        <input id="username" v-model="username" name="username" autocomplete="username" required />
+      <div class="login-field">
+        <label class="field-label" for="username">Username</label>
+        <InputText id="username" v-model="username" name="username" autocomplete="username"
+          :invalid="!!error"
+          :aria-describedby="error ? 'login-error' : undefined"
+          required
+        />
       </div>
-      <div>
-        <label for="password">Password</label>
-        <input
+      <div class="login-field">
+        <label class="field-label" for="password">Password</label>
+        <InputText
           id="password"
           v-model="password"
           name="password"
           type="password"
           autocomplete="current-password"
+          :invalid="!!error"
+          :aria-describedby="error ? 'login-error' : undefined"
           required
         />
       </div>
-      <button type="submit" :disabled="busy">{{ busy ? 'Saving...' : 'Sign in' }}</button>
-      <p v-if="error" role="alert" style="color: #d93025">{{ error }}</p>
+      <Button type="submit" :disabled="busy" :label="busy ? 'Saving...' : 'Sign in'" />
+      <p v-if="error" id="login-error" role="alert" class="field-error">{{ error }}</p>
     </form>
   </main>
 </template>
+
+<style scoped>
+.login {
+  padding: var(--p-graphite-spacing-6);
+}
+.login-field {
+  margin-bottom: var(--p-graphite-spacing-3);
+}
+</style>
