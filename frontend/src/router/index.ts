@@ -34,7 +34,15 @@ export const routes = [
     meta: { title, roles },
   })),
   ...(import.meta.env.DEV
-    ? [{ path: '/theme-sample', name: 'theme-sample', component: () => import('@/views/ThemeSampleView.vue'), meta: {} }]
+    ? [
+        { path: '/theme-sample', name: 'theme-sample', component: () => import('@/views/ThemeSampleView.vue'), meta: {} },
+        {
+          path: '/dev/components',
+          name: 'dev-components',
+          component: () => import('@/views/ComponentGalleryView.vue'),
+          meta: {},
+        },
+      ]
     : []),
   { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
 ]

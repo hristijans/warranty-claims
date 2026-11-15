@@ -8,9 +8,9 @@ const ALLOWED = new Set(['theme/graphite.ts'])
 const RULES: [string, RegExp][] = [
   ['raw hex color', /#[0-9a-fA-F]{3,8}\b(?![-\w])/],
   ['raw rgb/rgba/hsl color', /\b(?:rgba?|hsla?)\(/],
-  ['hard-coded radius', /border-radius\s*:\s*(?!var\()[^;}]*\d/i],
+  ['hard-coded radius', /border-radius\s*:(?!\s*var\()[^;}]*\d/i],
   ['hard-coded row height', /\b(?:min-|max-)?height\s*:\s*\d+(?:\.\d+)?px/i],
-  ['hard-coded box-shadow', /box-shadow\s*:\s*(?!var\(|none)[^;}]+/i],
+  ['hard-coded box-shadow', /box-shadow\s*:(?!\s*(?:var\(|none))[^;}]+/i],
   ['pdf token reference', /pdf-tokens|pdf-page|pdf-text|pdf-muted|pdf-rule/],
 ]
 
