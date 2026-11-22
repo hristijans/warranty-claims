@@ -161,7 +161,7 @@ describe('BrandsView', () => {
     const { wrapper, calls } = await open({ 'GET /api/brands': list(B) })
     await click(wrapper, 'Delete')
     expect(wrapper.find('[role=dialog]').exists()).toBe(false)
-    expect(wrapper.get('[role=status]').text()).toContain('In use by 3 things. Archive or reassign first.')
+    expect(wrapper.get('[role=status]').text()).toContain('In use by 3 battery types. Archive or reassign first.')
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   })
 

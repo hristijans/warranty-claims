@@ -11,7 +11,7 @@ const TRANSIENT: Envelope<never> = {
 }
 
 /** Normalizes any response (success, error envelope, network failure) into the envelope. */
-async function settle<T>(call: Promise<{ data?: unknown; error?: unknown; response: Response }>): Promise<Envelope<T>> {
+export async function settle<T>(call: Promise<{ data?: unknown; error?: unknown; response: Response }>): Promise<Envelope<T>> {
   try {
     const { data, error, response } = await call
     const body = (data ?? error) as { ok?: boolean } | undefined

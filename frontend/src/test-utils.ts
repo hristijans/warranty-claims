@@ -28,12 +28,12 @@ export function stubApi(handlers: Record<string, Handler>) {
   return calls
 }
 
-export async function mountApp(path: string) {
+export async function mountApp(path: string, attachTo?: HTMLElement) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
-  const wrapper = mount(App, { global: { plugins: [pinia, router, [PrimeVue, primeVueOptions]] } })
+  const wrapper = mount(App, { attachTo, global: { plugins: [pinia, router, [PrimeVue, primeVueOptions]] } })
   await router.isReady()
   await flushPromises()
   return { wrapper, router, pinia }
