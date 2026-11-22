@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 
+import type { paths as catalogPaths } from './generated/catalog'
 import type { paths } from './generated/schema'
 
 const NO_UNAUTHORIZED_HOOK = ['/api/auth/login', '/api/auth/me']
@@ -33,9 +34,15 @@ const middleware: Middleware = {
 }
 
 // fetch is resolved per call so tests can stub globalThis.fetch.
-export const client = createClient<paths>({
-  baseUrl: window.location.origin,
-  credentials: 'same-origin',
-  fetch: (request) => globalThis.fetch(request),
-})
-client.use(middleware)
+function build<P extends object>() {
+  const c = createClient<P>({
+    baseUrl: window.location.origin,
+    credentials: 'same-origin',
+    fetch: (request) => globalThis.fetch(request),
+  })
+  c.use(middleware)
+  return c
+}
+
+export const client = build<paths>()
+export const catalogClient = build<catalogPaths>()
