@@ -27,3 +27,26 @@ class Brand(models.Model):
 
     def __str__(self) -> str:
         return str(self.name)
+
+
+class BatteryType(models.Model):
+    name = models.CharField(max_length=100)
+    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="battery_types")
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="battery_types")
+    deleted_at = models.DateTimeField(null=True, blank=True)  # soft delete; the row is kept
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("name"),
+                "brand",
+                "category",
+                condition=models.Q(deleted_at__isnull=True),
+                name="batterytype_name_unique_ci_per_brand_category_when_not_deleted",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return str(self.name)

@@ -9,7 +9,7 @@ from django.test import Client, RequestFactory
 
 from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN, User
 from catalog.api import BRAND_CREATE
-from catalog.models import Brand
+from catalog.models import BatteryType, Brand, Category
 from catalog.references import brand_references
 from commands.errors import CommandError, ErrorCode
 from commands.models import AuditEntry, IdempotencyRecord
@@ -330,10 +330,34 @@ def _existing_brand() -> int:
     return int(Brand.objects.create(name="Existing").pk)
 
 
+def _existing_type() -> int:
+    brand = Brand.objects.create(name="TypeBrand")
+    category = Category.objects.create(name="TypeCategory")
+    return int(BatteryType.objects.create(name="N40", brand=brand, category=category).pk)
+
+
+def _brand_and_category() -> tuple[int, int]:
+    brand = Brand.objects.create(name="NewTypeBrand")
+    return int(brand.pk), int(Category.objects.create(name="NewTypeCategory").pk)
+
+
+def _create_type_case() -> tuple[str, str, dict[str, Any] | None]:
+    brand_id, category_id = _brand_and_category()
+    body = {"name": "Replayed", "brand_id": str(brand_id), "category_id": str(category_id)}
+    return ("post", "/api/battery-types", body)
+
+
 REPLAY_CASES: dict[str, Callable[[], tuple[str, str, dict[str, Any] | None]]] = {
     "brand.create": lambda: ("post", "/api/brands", {"name": "Replayed"}),
     "brand.update": lambda: ("patch", f"/api/brands/{_existing_brand()}", {"name": "Renamed"}),
     "brand.delete": lambda: ("delete", f"/api/brands/{_existing_brand()}", None),
+    "battery_type.create": _create_type_case,
+    "battery_type.update": lambda: (
+        "patch",
+        f"/api/battery-types/{_existing_type()}",
+        {"name": "Renamed"},
+    ),
+    "battery_type.delete": lambda: ("delete", f"/api/battery-types/{_existing_type()}", None),
 }
 
 
@@ -354,13 +378,19 @@ def test_every_command_replays_without_a_second_effect(admin: Client, command: s
 
     first = call()
     audits = AuditEntry.objects.filter(command=command).count()
-    snapshot = list(Brand.objects.order_by("pk").values())
+    snapshot = (
+        list(Brand.objects.order_by("pk").values()),
+        list(BatteryType.objects.order_by("pk").values()),
+    )
     second = call()
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json()
     assert audits == 1
     assert AuditEntry.objects.filter(command=command).count() == 1
-    assert list(Brand.objects.order_by("pk").values()) == snapshot
+    assert (
+        list(Brand.objects.order_by("pk").values()),
+        list(BatteryType.objects.order_by("pk").values()),
+    ) == snapshot
     assert IdempotencyRecord.objects.filter(command=command).count() == 1
 
 
