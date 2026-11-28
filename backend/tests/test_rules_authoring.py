@@ -1,0 +1,448 @@
+from typing import Any
+
+import pytest
+from django.test import Client
+
+from commands.models import AuditEntry
+from engine import RuleSet, validate_rule_set
+from policies.models import PolicyVersion, VersionStatus
+from tests.test_clauses import (  # noqa: F401  (fixtures)
+    TEXT,
+    _make_upload,
+    _post,
+    _source,
+    _storage,
+    admin,
+    technician,
+)
+
+pytestmark = pytest.mark.django_db
+# The imported fixtures are used by name; ruff sees the parameters as redefinitions.
+# ruff: noqa: F811
+
+NUMBER = {
+    "name": "Voltage",
+    "type": "number",
+    "unit": "V",
+    "valid_range": {"lower": "0", "upper": "15", "lower_closed": True, "upper_closed": True},
+}
+CHOICE = {"name": "Terminal", "type": "choice", "options": ["Clean", "Corroded"]}
+BOOL = {"name": "Seal intact", "type": "boolean"}
+
+
+def _send(client: Client, method: str, path: str, body: Any = None, key: str = "k") -> Any:
+    return (
+        getattr(client, method)(
+            path, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=key
+        )
+        if body is not None
+        else getattr(client, method)(
+            path, HTTP_IDEMPOTENCY_KEY=key, content_type="application/json"
+        )
+    )
+
+
+class Ctx:
+    def __init__(self, client: Client) -> None:
+        self.client = client
+        self.upload = _make_upload()
+        self.base = f"/api/policy-uploads/{self.upload.pk}"
+        self.clauses = _source(client, self.upload).json()["result"]["clauses"]
+        self.n = 0
+
+    def key(self) -> str:
+        self.n += 1
+        return f"key-{self.n}"
+
+    def fact(self, body: dict[str, Any]) -> Any:
+        return _send(self.client, "post", f"{self.base}/facts", body, self.key())
+
+    def fact_id(self, body: dict[str, Any]) -> str:
+        response = self.fact(body)
+        assert response.status_code == 200, response.content
+        return str(
+            [f for f in response.json()["result"]["facts"] if f["name"] == body["name"]][0]["id"]
+        )
+
+    def rule(self, condition: dict[str, Any], clause: int = 0, **extra: Any) -> Any:
+        body = {
+            "condition": condition,
+            "outcome": "reject",
+            "clause_id": self.clauses[clause]["id"],
+            **extra,
+        }
+        return _send(self.client, "post", f"{self.base}/rules", body, self.key())
+
+
+def group(*terms: dict[str, Any], kind: str = "and") -> dict[str, Any]:
+    return {"kind": kind, "operands": list(terms)}
+
+
+def rng(
+    fact_id: str, lower: str | None, upper: str | None, lc: bool = True, uc: bool = False
+) -> dict[str, Any]:
+    return {
+        "kind": "range",
+        "fact_id": fact_id,
+        "interval": {
+            "lower": lower,
+            "upper": upper,
+            "lower_closed": lc and lower is not None,
+            "upper_closed": uc and upper is not None,
+        },
+    }
+
+
+@pytest.fixture
+def ctx(admin: Client) -> Ctx:
+    return Ctx(admin)
+
+
+def test_empty_rule_set_and_fact_crud(ctx: Ctx) -> None:
+    got = ctx.client.get(f"{ctx.base}/rule-set").json()["result"]
+    assert got["facts"] == [] and got["rules"] == [] and got["editable"] is True
+    fid = ctx.fact_id(NUMBER)
+    fact = ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["facts"][0]
+    assert fact["unit"] == "V" and fact["asked"] is False and fact["used_by"] == 0
+    update = {**NUMBER, "name": "Pack voltage"}
+    response = _send(ctx.client, "put", f"{ctx.base}/facts/{fid}", update, ctx.key())
+    assert response.json()["result"]["facts"][0]["name"] == "Pack voltage"
+    deleted = _send(ctx.client, "delete", f"{ctx.base}/facts/{fid}", None, ctx.key())
+    assert deleted.json()["result"]["facts"] == []
+    assert [a.command for a in AuditEntry.objects.order_by("id")] == [
+        "fact.create",
+        "fact.update",
+        "fact.delete",
+    ]
+
+
+@pytest.mark.parametrize(
+    "mutation,field",
+    [
+        ({"name": "   "}, "name"),
+        ({"name": "x" * 101}, "name"),
+        (
+            {
+                "valid_range": {
+                    "lower": "5",
+                    "upper": "5",
+                    "lower_closed": True,
+                    "upper_closed": True,
+                }
+            },
+            "valid_range",
+        ),
+        (
+            {
+                "valid_range": {
+                    "lower": "9",
+                    "upper": "5",
+                    "lower_closed": True,
+                    "upper_closed": True,
+                }
+            },
+            None,
+        ),
+        (
+            {
+                "valid_range": {
+                    "lower": "1",
+                    "upper": None,
+                    "lower_closed": True,
+                    "upper_closed": False,
+                }
+            },
+            "valid_range",
+        ),
+        ({"valid_range": None}, "valid_range"),
+    ],
+)
+def test_number_fact_validation(ctx: Ctx, mutation: dict[str, Any], field: str | None) -> None:
+    response = ctx.fact({**NUMBER, **mutation})
+    assert response.status_code == 422, response.content
+    if field:
+        assert response.json()["error"]["details"][0]["field"] == field
+    assert not AuditEntry.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [["Only"], ["A", "a"], ["A", " "], [str(i) for i in range(51)]],
+)
+def test_choice_option_rules(ctx: Ctx, options: list[str]) -> None:
+    assert ctx.fact({**CHOICE, "options": options}).status_code == 422
+
+
+def test_fact_names_are_unique_case_insensitively(ctx: Ctx) -> None:
+    ctx.fact_id(BOOL)
+    response = ctx.fact({**BOOL, "name": "  seal INTACT "})
+    assert response.status_code == 422
+    assert response.json()["error"]["details"][0]["field"] == "name"
+
+
+def test_rule_create_resolves_clause_hash_summary_and_audit(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    s = ctx.fact_id(BOOL)
+    cond = group(
+        rng(v, "12", "12.6", True, False),
+        {
+            "kind": "not",
+            "operand": {
+                "kind": "cmp",
+                "fact_id": s,
+                "op": "eq",
+                "value": {"type": "boolean", "value": True},
+            },
+        },
+    )
+    response = ctx.rule(cond, clause=1, priority=3)
+    assert response.status_code == 200, response.content
+    rule = response.json()["result"]["rules"][0]
+    clause = ctx.clauses[1]
+    assert rule["source_clause"]["char_start"] == clause["char_start"]
+    assert rule["clause"] == {"id": clause["id"], "label": clause["label"]}
+    assert (
+        rule["summary"]
+        == "All of: Voltage is at least 12 and below 12.6 V; not (Seal intact is Yes)"
+    )
+    assert len(rule["content_hash"]) == 64 and rule["priority"] == 3
+    entry = AuditEntry.objects.get(command="rule.create")
+    assert entry.after["content_hash"] == rule["content_hash"] and entry.before is None
+    version = PolicyVersion.objects.get(upload=ctx.upload)
+    validate_rule_set(RuleSet.model_validate(version.rule_set))
+    # the clause is now linked, so the source viewer blocks editing it
+    shown = _source(ctx.client, ctx.upload).json()["result"]["clauses"][1]
+    assert shown["link_count"] == 1 and shown["linked"][0]["kind"] == "rule"
+
+
+def test_rule_update_changes_hash_and_audits_both_sides(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    first = ctx.rule(group(rng(v, "1", "2"))).json()["result"]["rules"][0]
+    body = {
+        "condition": group(rng(v, "1", "3")),
+        "outcome": "repair",
+        "clause_id": ctx.clauses[0]["id"],
+    }
+    changed = _send(ctx.client, "put", f"{ctx.base}/rules/{first['id']}", body, ctx.key()).json()[
+        "result"
+    ]["rules"][0]
+    assert changed["id"] == first["id"] and changed["content_hash"] != first["content_hash"]
+    entry = AuditEntry.objects.get(command="rule.update")
+    assert (
+        entry.before["content_hash"] == first["content_hash"] and entry.after["outcome"] == "repair"
+    )
+    deleted = _send(ctx.client, "delete", f"{ctx.base}/rules/{first['id']}", None, ctx.key())
+    assert deleted.json()["result"]["rules"] == []
+    assert AuditEntry.objects.get(command="rule.delete").after is None
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no_group",
+        "nested",
+        "range_outside",
+        "range_inverted",
+        "unknown_fact",
+        "bad_clause",
+        "text_fact",
+        "wrong_option",
+    ],
+)
+def test_rule_validation_failures_save_nothing(ctx: Ctx, case: str) -> None:
+    v = ctx.fact_id(NUMBER)
+    t = ctx.fact_id({"name": "Notes", "type": "text"})
+    c = ctx.fact_id(CHOICE)
+    clause = 0
+    if case == "no_group":
+        cond = rng(v, "1", "2")
+    elif case == "nested":
+        cond = group(group(rng(v, "1", "2")))
+    elif case == "range_outside":
+        cond = group(rng(v, "20", "30"))
+    elif case == "range_inverted":
+        cond = group(rng(v, "5", "1"))
+    elif case == "unknown_fact":
+        cond = group(rng("f-nope", "1", "2"))
+    elif case == "text_fact":
+        cond = group(
+            {"kind": "cmp", "fact_id": t, "op": "eq", "value": {"type": "text", "value": "x"}}
+        )
+    elif case == "wrong_option":
+        cond = group({"kind": "one_of", "fact_id": c, "options": ["Nope"]})
+    else:
+        cond = group(rng(v, "1", "2"))
+        clause = 99
+    body = {
+        "condition": cond,
+        "outcome": "reject",
+        "clause_id": str(ctx.clauses[0]["id"]) if clause == 0 else "99999",
+    }
+    response = _send(ctx.client, "post", f"{ctx.base}/rules", body, ctx.key())
+    assert response.status_code == 422, (case, response.content)
+    assert not AuditEntry.objects.filter(command="rule.create").exists()
+    assert PolicyVersion.objects.get(upload=ctx.upload).rule_set["rules"] == []
+
+
+def test_partly_outside_range_is_accepted(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    assert ctx.rule(group(rng(v, "10", "30"))).status_code == 200
+
+
+def test_fact_in_use_blocks_type_change_option_removal_narrowing_and_delete(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    c = ctx.fact_id(CHOICE)
+    ctx.rule(group(rng(v, "1", "10"), {"kind": "one_of", "fact_id": c, "options": ["Corroded"]}))
+
+    def put(fid: str, body: dict[str, Any]) -> Any:
+        return _send(ctx.client, "put", f"{ctx.base}/facts/{fid}", body, ctx.key())
+
+    cases = [
+        put(v, {**NUMBER, "type": "boolean", "valid_range": None, "unit": None}),
+        put(c, {**CHOICE, "options": ["Clean", "Other"]}),
+        put(
+            v,
+            {
+                **NUMBER,
+                "valid_range": {
+                    "lower": "11",
+                    "upper": "15",
+                    "lower_closed": True,
+                    "upper_closed": True,
+                },
+            },
+        ),
+        _send(ctx.client, "delete", f"{ctx.base}/facts/{v}", None, ctx.key()),
+    ]
+    for response in cases:
+        assert response.status_code == 409, response.content
+        assert response.json()["error"]["details"] == {"count": 1, "things": "rules and questions"}
+    # widening, adding options and renaming stay allowed
+    wider = {
+        **NUMBER,
+        "name": "Volts",
+        "valid_range": {"lower": "-5", "upper": "20", "lower_closed": True, "upper_closed": True},
+    }
+    assert put(v, wider).status_code == 200
+    assert put(c, {**CHOICE, "options": ["Clean", "Corroded", "Cracked"]}).status_code == 200
+
+
+def test_only_a_draft_can_be_edited(ctx: Ctx) -> None:
+    PolicyVersion.objects.filter(upload=ctx.upload).update(status=VersionStatus.IN_REVIEW)
+    assert ctx.fact(BOOL).status_code == 422
+    assert ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["editable"] is False
+
+
+def test_replay_creates_nothing_twice(ctx: Ctx) -> None:
+    one = _send(ctx.client, "post", f"{ctx.base}/facts", BOOL, "same")
+    two = _send(ctx.client, "post", f"{ctx.base}/facts", BOOL, "same")
+    assert one.json() == two.json()
+    assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["facts"]) == 1
+    assert AuditEntry.objects.filter(command="fact.create").count() == 1
+
+
+def test_technician_and_anonymous_are_refused(ctx: Ctx, technician: Client) -> None:
+    for client, status in ((technician, 403), (Client(), 401)):
+        assert client.get(f"{ctx.base}/rule-set").status_code == status
+        assert _send(client, "post", f"{ctx.base}/facts", BOOL, "t").status_code == status
+        assert _send(client, "post", f"{ctx.base}/rules", {"x": 1}, "t").status_code == status
+    assert PolicyVersion.objects.get(upload=ctx.upload).rule_set.get("facts", []) == []
+
+
+def test_not_ready_upload_has_no_rule_set(ctx: Ctx) -> None:
+    from policies.models import PolicyUpload, UploadStatus
+
+    PolicyUpload.objects.filter(pk=ctx.upload.pk).update(status=UploadStatus.INGESTING)
+    assert ctx.client.get(f"{ctx.base}/rule-set").status_code == 404
+    assert ctx.fact(BOOL).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "empty_group",
+        "bad_decimal",
+        "equal_open_bounds",
+        "other_document",
+        "bad_outcome",
+        "huge_priority",
+    ],
+)
+def test_more_rule_failures_save_nothing(ctx: Ctx, case: str) -> None:
+    from policies.models import AttemptStatus, Clause, UploadAttempt
+
+    v = ctx.fact_id(NUMBER)
+    body: dict[str, Any] = {
+        "condition": group(rng(v, "1", "2")),
+        "outcome": "reject",
+        "clause_id": ctx.clauses[0]["id"],
+    }
+    if case == "empty_group":
+        body["condition"] = group()
+    elif case == "bad_decimal":
+        body["condition"] = group(rng(v, "abc", "2"))
+    elif case == "equal_open_bounds":
+        body["condition"] = group(rng(v, "5", "5", True, False))
+    elif case == "bad_outcome":
+        body["outcome"] = "explode"
+    elif case == "huge_priority":
+        body["priority"] = 10**12
+    else:
+        other = UploadAttempt.objects.create(
+            upload=ctx.upload,
+            number=2,
+            file_name="b.pdf",
+            size=1,
+            content_hash="h2",
+            status=AttemptStatus.FAILED,
+        )
+        foreign = Clause.objects.create(attempt=other, label=1, char_start=0, char_end=5)
+        body["clause_id"] = str(foreign.pk)
+    response = _send(ctx.client, "post", f"{ctx.base}/rules", body, ctx.key())
+    assert response.status_code == 422, (case, response.content)
+    assert not AuditEntry.objects.filter(command="rule.create").exists()
+
+
+def test_rule_replay_creates_nothing_twice(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    body = {
+        "condition": group(rng(v, "1", "2")),
+        "outcome": "reject",
+        "clause_id": ctx.clauses[0]["id"],
+    }
+    one = _send(ctx.client, "post", f"{ctx.base}/rules", body, "rk")
+    two = _send(ctx.client, "post", f"{ctx.base}/rules", body, "rk")
+    assert one.json() == two.json()
+    assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["rules"]) == 1
+    assert AuditEntry.objects.filter(command="rule.create").count() == 1
+    other = _send(ctx.client, "post", f"{ctx.base}/rules", {**body, "priority": 5}, "rk")
+    assert other.status_code == 409
+
+
+def test_every_endpoint_refuses_technician_and_anonymous(ctx: Ctx, technician: Client) -> None:
+    ctx.fact_id(BOOL)
+    calls = [
+        ("get", "rule-set", None),
+        ("post", "facts", BOOL),
+        ("put", "facts/f-x", BOOL),
+        ("delete", "facts/f-x", None),
+        ("post", "rules", {"x": 1}),
+        ("put", "rules/r-x", {"x": 1}),
+        ("delete", "rules/r-x", None),
+    ]
+    for client, status in ((technician, 403), (Client(), 401)):
+        for method, path, body in calls:
+            response = _send(client, method, f"{ctx.base}/{path}", body, "z")
+            assert response.status_code == status, (method, path)
+    assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["facts"]) == 1
+
+
+def test_unit_change_is_blocked_in_use_but_rename_with_wide_term_is_allowed(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    ctx.rule(group(rng(v, "10", "30")))  # partly outside [0,15]: accepted
+
+    def put(body: dict[str, Any]) -> Any:
+        return _send(ctx.client, "put", f"{ctx.base}/facts/{v}", body, ctx.key())
+
+    assert put({**NUMBER, "unit": "mV"}).status_code == 409
+    assert put({**NUMBER, "name": "Pack voltage"}).status_code == 200

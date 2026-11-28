@@ -61,4 +61,59 @@ export const mergeWithNext = (uploadId: string, clauseId: string, key: string) =
     }),
   )
 
+export type RuleSet = components['schemas']['RuleSetOut']
+export type FactView = components['schemas']['FactOut']
+export type RuleView = components['schemas']['RuleOut']
+export type FactInput = components['schemas']['FactIn']
+export type RuleInput = components['schemas']['RuleIn']
+export type Condition = RuleInput['condition']
+export type Outcome = RuleInput['outcome']
+export type FactType = FactView['type']
+
+const header = (key: string) => ({ 'Idempotency-Key': key })
+const at = (upload_id: string) => ({ upload_id })
+
+export const getRuleSet = (uploadId: string) =>
+  settle<RuleSet>(policiesClient.GET('/api/policy-uploads/{upload_id}/rule-set', { params: { path: at(uploadId) } }))
+
+export const createFact = (uploadId: string, body: FactInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/facts', { body, params: { path: at(uploadId), header: header(key) } }),
+  )
+
+export const updateFact = (uploadId: string, factId: string, body: FactInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.PUT('/api/policy-uploads/{upload_id}/facts/{fact_id}', {
+      body,
+      params: { path: { ...at(uploadId), fact_id: factId }, header: header(key) },
+    }),
+  )
+
+export const deleteFact = (uploadId: string, factId: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.DELETE('/api/policy-uploads/{upload_id}/facts/{fact_id}', {
+      params: { path: { ...at(uploadId), fact_id: factId }, header: header(key) },
+    }),
+  )
+
+export const createRule = (uploadId: string, body: RuleInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/rules', { body, params: { path: at(uploadId), header: header(key) } }),
+  )
+
+export const updateRule = (uploadId: string, ruleId: string, body: RuleInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.PUT('/api/policy-uploads/{upload_id}/rules/{rule_id}', {
+      body,
+      params: { path: { ...at(uploadId), rule_id: ruleId }, header: header(key) },
+    }),
+  )
+
+export const deleteRule = (uploadId: string, ruleId: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.DELETE('/api/policy-uploads/{upload_id}/rules/{rule_id}', {
+      params: { path: { ...at(uploadId), rule_id: ruleId }, header: header(key) },
+    }),
+  )
+
 export { inUse } from './brands'

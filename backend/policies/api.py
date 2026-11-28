@@ -431,4 +431,8 @@ from .clause_api import router as clause_router  # noqa: E402
 
 api.add_router("", router)
 api.add_router("", clause_router)
+
+from .rules_api import router as rules_router  # noqa: E402
+
+api.add_router("", rules_router)
 __all__ = ["CommandError", "ErrorCode", "api"]

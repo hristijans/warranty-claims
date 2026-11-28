@@ -107,6 +107,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/rule-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rule Set */
+        get: operations["policies_rules_api_get_rule_set"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Fact */
+        post: operations["policies_rules_api_create_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/facts/{fact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Fact */
+        put: operations["policies_rules_api_update_fact"];
+        post?: never;
+        /** Delete Fact */
+        delete: operations["policies_rules_api_delete_fact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Rule */
+        post: operations["policies_rules_api_create_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Rule */
+        put: operations["policies_rules_api_update_rule"];
+        post?: never;
+        /** Delete Rule */
+        delete: operations["policies_rules_api_delete_rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -279,6 +366,261 @@ export interface components {
         SplitIn: {
             /** Offset */
             offset: number;
+        };
+        /** And */
+        And: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "and";
+            /** Operands */
+            operands: (components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"])[];
+        };
+        /** BooleanValue */
+        BooleanValue: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "boolean";
+            /** Value */
+            value: boolean;
+        };
+        /** ClauseRef */
+        ClauseRef: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** Comparison */
+        Comparison: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cmp";
+            /** Fact Id */
+            fact_id: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "eq" | "ne" | "lt" | "le" | "gt" | "ge";
+            /** Value */
+            value: components["schemas"]["NumberValue"] | components["schemas"]["BooleanValue"] | components["schemas"]["DateValue"] | components["schemas"]["TextValue"];
+        };
+        /** DateValue */
+        DateValue: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "date";
+            /**
+             * Value
+             * Format: date
+             */
+            value: string;
+        };
+        /** FactOut */
+        FactOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            type: components["schemas"]["FactType"];
+            /** Unit */
+            unit: string | null;
+            valid_range: components["schemas"]["Interval"] | null;
+            /** Options */
+            options: string[];
+            /** Used By */
+            used_by: number;
+            /** Asked */
+            asked: boolean;
+        };
+        /**
+         * FactType
+         * @enum {string}
+         */
+        FactType: "number" | "boolean" | "date" | "text" | "choice" | "multi_choice" | "file";
+        /** InRange */
+        InRange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "range";
+            /** Fact Id */
+            fact_id: string;
+            interval: components["schemas"]["Interval"];
+        };
+        /**
+         * Includes
+         * @description A multi-choice fact's answer includes at least one of these options.
+         */
+        Includes: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "includes";
+            /** Fact Id */
+            fact_id: string;
+            /** Options */
+            options: string[];
+        };
+        /**
+         * Interval
+         * @description Bounds are None when unbounded; an unbounded side must be open.
+         */
+        Interval: {
+            /** Lower */
+            lower: string | null;
+            /** Upper */
+            upper: string | null;
+            /** Lower Closed */
+            lower_closed: boolean;
+            /** Upper Closed */
+            upper_closed: boolean;
+        };
+        /** Not */
+        Not: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "not";
+            /** Operand */
+            operand: components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"];
+        };
+        /** NumberValue */
+        NumberValue: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "number";
+            /** Value */
+            value: string;
+        };
+        /**
+         * OneOf
+         * @description A single-choice fact's answer is one of these options.
+         */
+        OneOf: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "one_of";
+            /** Fact Id */
+            fact_id: string;
+            /** Options */
+            options: string[];
+        };
+        /** Or */
+        Or: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "or";
+            /** Operands */
+            operands: (components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"])[];
+        };
+        /**
+         * Outcome
+         * @enum {string}
+         */
+        Outcome: "replace" | "repair" | "reject" | "escalate";
+        /** RuleOut */
+        RuleOut: {
+            /** Id */
+            id: string;
+            /** Condition */
+            condition: components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"];
+            outcome: components["schemas"]["Outcome"];
+            /** Priority */
+            priority: number;
+            /** Summary */
+            summary: string;
+            /** Content Hash */
+            content_hash: string;
+            source_clause: components["schemas"]["SourceClause"];
+            clause: components["schemas"]["ClauseRef"] | null;
+        };
+        /** RuleSetEnvelope */
+        RuleSetEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["RuleSetOut"];
+        };
+        /** RuleSetOut */
+        RuleSetOut: {
+            /** Upload Id */
+            upload_id: string;
+            /** Version Id */
+            version_id: string;
+            /** Version Status */
+            version_status: string;
+            /** Editable */
+            editable: boolean;
+            /** Facts */
+            facts: components["schemas"]["FactOut"][];
+            /** Rules */
+            rules: components["schemas"]["RuleOut"][];
+        };
+        /** SourceClause */
+        SourceClause: {
+            /** Document Id */
+            document_id: string;
+            /** Char Start */
+            char_start: number;
+            /** Char End */
+            char_end: number;
+        };
+        /** TextValue */
+        TextValue: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+            /** Value */
+            value: string;
+        };
+        /** FactIn */
+        FactIn: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["FactType"];
+            /** Unit */
+            unit?: string | null;
+            valid_range?: components["schemas"]["Interval"] | null;
+            /**
+             * Options
+             * @default []
+             */
+            options: string[];
+        };
+        /** RuleIn */
+        RuleIn: {
+            /** Condition */
+            condition: components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"];
+            outcome: components["schemas"]["Outcome"];
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /** Clause Id */
+            clause_id: string;
         };
     };
     responses: never;
@@ -593,6 +935,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_get_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_create_fact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_update_fact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_delete_fact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_create_rule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_update_rule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_delete_rule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
                 };
             };
             /** @description Forbidden */

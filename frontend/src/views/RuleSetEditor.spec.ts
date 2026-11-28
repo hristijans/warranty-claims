@@ -1,0 +1,327 @@
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { json, mountApp, stubApi, type Handler } from '@/test-utils'
+
+const clause = (id: string, n: number, text: string, start: number) => ({
+  id, label: `C${n}`, page: 1, char_start: start, char_end: start + text.length, text, link_count: 0, linked: [],
+})
+const CLAUSES = [clause('11', 1, 'Alpha clause one.', 0), clause('12', 2, 'Beta clause two.', 20)]
+const source = {
+  ok: true,
+  result: {
+    document_id: '5',
+    clauses: CLAUSES,
+    upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' },
+  },
+}
+const VOLT = {
+  id: 'f1', name: 'Voltage', type: 'number', unit: 'V', options: [], used_by: 0, asked: false,
+  valid_range: { lower: '0', upper: '15', lower_closed: true, upper_closed: true },
+}
+const SEAL = { id: 'f2', name: 'Seal intact', type: 'boolean', unit: null, valid_range: null, options: [], used_by: 0, asked: true }
+const COND = { kind: 'and', operands: [{ kind: 'range', fact_id: 'f1', interval: { lower: '12', upper: '12.6', lower_closed: true, upper_closed: false } }] }
+const RULE = {
+  id: 'r1', condition: COND, outcome: 'reject', priority: 2, summary: 'All of: Voltage is at least 12 and below 12.6 V',
+  content_hash: 'h'.repeat(64), source_clause: { document_id: '5', char_start: 0, char_end: 17 }, clause: { id: '11', label: 'C1' },
+}
+const ruleSet = (over: Record<string, unknown> = {}) => ({
+  ok: true,
+  result: { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], ...over },
+})
+const err = (status: number, code: string, message: string, details: unknown = null) =>
+  json(status, { ok: false, error: { code, message, details } })
+
+const mounted: VueWrapper[] = []
+async function open(handlers: Record<string, Handler>) {
+  const calls = stubApi({
+    'GET /api/auth/me': () => json(200, { username: 'u', role: 'admin' }),
+    'GET /api/policy-uploads/1/source': () => json(200, source),
+    ...handlers,
+  })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const m = await mountApp('/policies/1', host)
+  mounted.push(m.wrapper as VueWrapper)
+  return { ...m, calls }
+}
+const editor = (w: VueWrapper) => w.get('[aria-label="Editor"]')
+const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text() === text)
+const click = async (w: VueWrapper, text: string) => {
+  const b = button(w, text)
+  if (!b) throw new Error(`no button ${text}`)
+  await b.trigger('click')
+  await flushPromises()
+}
+const confirm = async (w: VueWrapper) => {
+  await w.findAll('[role=dialog] button').find((b) => b.text() === 'Delete')!.trigger('click')
+  await flushPromises()
+}
+/** Drives a PrimeVue Select/MultiSelect by its aria-label, as a user choosing a value would. */
+async function choose(w: VueWrapper, label: string, value: unknown) {
+  const c = w.findAllComponents({ name: 'Select' }).concat(w.findAllComponents({ name: 'MultiSelect' }))
+    .find((x) => x.attributes('aria-label') === label || x.props('ariaLabel') === label)
+  if (!c) throw new Error(`no select ${label}`)
+  c.vm.$emit('update:modelValue', value)
+  c.vm.$emit('change', { value })
+  await flushPromises()
+}
+const type = async (w: VueWrapper, label: string, value: string) => {
+  await w.get(`input[aria-label="${label}"]`).setValue(value)
+}
+
+beforeEach(() => {
+  document.cookie = 'csrftoken=tok'
+  window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never
+})
+afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount())
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+describe('Rule set editor', () => {
+  it('shows an empty rule set with the single Add rule action and Rules/Questions tabs', async () => {
+    const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+    const e = editor(wrapper)
+    expect(e.findAll('[role=tab]').map((t) => t.text())).toEqual(['Rules', 'Questions'])
+    expect(e.text()).toContain('No rules yet.')
+    expect(e.findAll('button').filter((b) => b.text() === 'Add rule')).toHaveLength(1)
+    expect(e.text()).toContain('Facts')
+  })
+
+  it('lists facts with a muted note when no question asks them, and rules with summary, outcome, priority and clause link', async () => {
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL], rules: [RULE] })),
+    })
+    const e = editor(wrapper)
+    const notes = e.findAll('.note')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]!.text()).toBe('Not asked by a question')
+    const row = e.get('tbody tr')
+    expect(row.text()).toContain('All of: Voltage is at least 12 and below 12.6 V')
+    expect(row.text()).toContain('Reject')
+    expect(row.get('.link').text()).toBe('C1')
+    await row.get('.link').trigger('click')
+    expect(wrapper.findAll('.clause')[0]!.classes()).toContain('clause-selected')
+  })
+
+  it('adds a number fact with a valid range and shows server messages inline', async () => {
+    let n = 0
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+      'POST /api/policy-uploads/1/facts': () =>
+        n++ === 0
+          ? err(422, 'Validation', 'bad', [{ field: 'valid_range', message: 'The lower bound must be below the upper bound' }])
+          : json(200, ruleSet({ facts: [VOLT] })),
+    })
+    await click(wrapper, 'Add fact')
+    await type(wrapper, 'Fact name', 'Voltage')
+    await choose(wrapper, 'Fact type', 'number')
+    await type(wrapper, 'Unit', 'V')
+    await type(wrapper, 'Lower bound', '9')
+    await type(wrapper, 'Upper bound', '1')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('The lower bound must be below the upper bound')
+    expect(wrapper.get('input[aria-label="Lower bound"]').element).toHaveProperty('value', '9')
+    await type(wrapper, 'Lower bound', '0')
+    await type(wrapper, 'Upper bound', '15')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const posts = calls.filter((c) => c.method === 'POST')
+    expect(await posts[1]!.clone().json()).toEqual({
+      name: 'Voltage', type: 'number', unit: 'V', options: [],
+      valid_range: { lower: '0', upper: '15', lower_closed: true, upper_closed: true },
+    })
+    expect(posts[1]!.headers.get('Idempotency-Key')).toBeTruthy()
+    expect(editor(wrapper).text()).toContain('Voltage')
+  })
+
+  it('warns instead of deleting a fact that is in use and confirms deleting a free one', async () => {
+    const used = { ...VOLT, used_by: 2 }
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [used, SEAL] })),
+      'DELETE /api/policy-uploads/1/facts/f2': () => json(200, ruleSet({ facts: [used] })),
+    })
+    await wrapper.get('button[aria-label="Delete Voltage"]').trigger('click')
+    expect(wrapper.text()).toContain('In use by 2 rules and questions. Archive or reassign first.')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await wrapper.get('button[aria-label="Delete Seal intact"]').trigger('click')
+    await flushPromises()
+    await confirm(wrapper)
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true)
+    expect(editor(wrapper).text()).not.toContain('Seal intact')
+  })
+
+  it('creates a rule from the condition builder and refreshes clause link counts', async () => {
+    let sourceReads = 0
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/source': () => (sourceReads++, json(200, source)),
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL] })),
+      'POST /api/policy-uploads/1/rules': () => json(200, ruleSet({ facts: [VOLT, SEAL], rules: [RULE] })),
+    })
+    await click(wrapper, 'Add rule')
+    await choose(wrapper, 'Fact 1', 'f1')
+    await choose(wrapper, 'Number term 1', 'range')
+    await type(wrapper, 'Lower bound 1', '12')
+    await choose(wrapper, 'Upper end 1', 'open')
+    await type(wrapper, 'Upper bound 1', '12.6')
+    expect(wrapper.text()).toContain('V')
+    await choose(wrapper, 'Outcome', 'reject')
+    await choose(wrapper, 'Source clause', '11')
+    await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+    await flushPromises()
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/rules'))!
+    expect(await post.clone().json()).toEqual({
+      condition: { kind: 'and', operands: [{ kind: 'range', fact_id: 'f1', interval: { lower: '12', upper: '12.6', lower_closed: true, upper_closed: false } }] },
+      outcome: 'reject', priority: 0, clause_id: '11',
+    })
+    expect(editor(wrapper).text()).toContain('All of: Voltage is at least 12')
+    expect(sourceReads).toBeGreaterThan(1)
+  })
+
+  it('keeps the entered values and shows the message when a rule is rejected', async () => {
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL] })),
+      'POST /api/policy-uploads/1/rules': () =>
+        err(422, 'Validation', 'bad', [{ field: 'condition', message: 'The range lies outside the valid range of Voltage' }]),
+    })
+    await click(wrapper, 'Add rule')
+    await choose(wrapper, 'Fact 1', 'f1')
+    await choose(wrapper, 'Source clause', '11')
+    await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('The range lies outside the valid range of Voltage')
+    expect(wrapper.findAll('form')).toHaveLength(1)
+  })
+
+  it('does not offer free-text or file facts to a rule', async () => {
+    const text = { ...SEAL, id: 'f3', name: 'Notes', type: 'text' }
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [SEAL, text] })),
+    })
+    await click(wrapper, 'Add rule')
+    const select = wrapper.findAllComponents({ name: 'Select' }).find((x) => x.props('ariaLabel') === 'Fact 1')!
+    expect((select.props('options') as { id: string }[]).map((o) => o.id)).toEqual(['f2'])
+  })
+
+  it('confirms before deleting a rule and names it', async () => {
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [RULE] })),
+      'DELETE /api/policy-uploads/1/rules/r1': () => json(200, ruleSet({ facts: [VOLT] })),
+    })
+    await wrapper.get('button[aria-label="Delete rule r1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Claims will no longer be checked against it.')
+    expect(wrapper.text()).toContain('All of: Voltage is at least 12')
+    await confirm(wrapper)
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true)
+    expect(editor(wrapper).text()).toContain('No rules yet.')
+  })
+
+  it('hides every editing action when the version is not a draft', async () => {
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ editable: false, facts: [VOLT], rules: [RULE] })),
+    })
+    const labels = editor(wrapper).findAll('button').map((b) => b.text())
+    expect(labels).not.toContain('Add fact')
+    expect(labels).not.toContain('Edit')
+    expect(labels).not.toContain('Delete')
+    expect(editor(wrapper).text()).toContain('Only a draft can be edited.')
+  })
+
+  it('shows a Retry banner when the rule set cannot load', async () => {
+    let n = 0
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => (n++ === 0 ? err(503, 'Transient', 'Down') : json(200, ruleSet())),
+    })
+    expect(editor(wrapper).get('[role=alert]').text()).toContain('Down')
+    await click(wrapper, 'Retry')
+    expect(editor(wrapper).text()).toContain('No rules yet.')
+  })
+
+  it('edits a rule: loads its values, sends the change with a new key, replaces the row', async () => {
+    const changed = { ...RULE, priority: 5, content_hash: 'x'.repeat(64) }
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [RULE] })),
+      'PUT /api/policy-uploads/1/rules/r1': () => json(200, ruleSet({ facts: [VOLT], rules: [changed] })),
+    })
+    await wrapper.get('button[aria-label="Edit rule r1"]').trigger('click')
+    expect(wrapper.get('input[aria-label="Priority"]').element).toHaveProperty('value', '2')
+    expect(wrapper.get('input[aria-label="Lower bound 1"]').element).toHaveProperty('value', '12')
+    await type(wrapper, 'Priority', '5')
+    await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+    await flushPromises()
+    const put = calls.find((c) => c.method === 'PUT')!
+    const sent = await put.clone().json()
+    expect(sent.priority).toBe(5)
+    expect(sent.clause_id).toBe('11')
+    expect(editor(wrapper).get('tbody tr').text()).toContain('5')
+  })
+
+  it('refuses a priority that is not a whole number without calling the server', async () => {
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT] })),
+    })
+    await click(wrapper, 'Add rule')
+    await choose(wrapper, 'Source clause', '11')
+    for (const bad of ['abc', '1.5', '12abc', '']) {
+      await type(wrapper, 'Priority', bad)
+      await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Priority is a whole number.')
+    }
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  it('shows a Retry banner when a rule save fails and retries with the same key', async () => {
+    let n = 0
+    const { wrapper, calls } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT] })),
+      'POST /api/policy-uploads/1/rules': () => (n++ === 0 ? err(503, 'Transient', 'Down') : json(200, ruleSet({ facts: [VOLT], rules: [RULE] }))),
+    })
+    await click(wrapper, 'Add rule')
+    await choose(wrapper, 'Fact 1', 'f1')
+    await choose(wrapper, 'Source clause', '11')
+    await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('form [role=alert]').text()).toContain('Down')
+    await click(wrapper, 'Retry')
+    const keys = calls.filter((c) => c.method === 'POST').map((c) => c.headers.get('Idempotency-Key'))
+    expect(keys[0]).toBe(keys[1])
+    expect(editor(wrapper).get('tbody tr').text()).toContain('Reject')
+  })
+
+  it('edits a fact and shows an InUse refusal from the server', async () => {
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT] })),
+      'PUT /api/policy-uploads/1/facts/f1': () => err(409, 'InUse', 'In use', { count: 3, things: 'rules and questions' }),
+    })
+    await wrapper.get('button[aria-label="Edit Voltage"]').trigger('click')
+    expect(wrapper.get('input[aria-label="Fact name"]').element).toHaveProperty('value', 'Voltage')
+    await type(wrapper, 'Unit', 'mV')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('In use by 3 rules and questions.')
+  })
+
+  it('keeps at least two options on a choice fact and at most fifty', async () => {
+    const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+    await click(wrapper, 'Add fact')
+    await choose(wrapper, 'Fact type', 'choice')
+    const remove = () => wrapper.findAll('button').filter((b) => b.text() === 'Remove')
+    expect(remove().every((b) => b.attributes('disabled') !== undefined)).toBe(true)
+    for (let i = 0; i < 60; i++) await click(wrapper, 'Add option')
+    expect(wrapper.findAll('input[aria-label^="Option "]')).toHaveLength(50)
+  })
+
+  it('keeps the unsaved rule form when switching to the Questions tab and back', async () => {
+    const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT] })) })
+    await click(wrapper, 'Add rule')
+    await type(wrapper, 'Priority', '7')
+    await editor(wrapper).findAll('[role=tab]')[1]!.trigger('click')
+    await editor(wrapper).findAll('[role=tab]')[0]!.trigger('click')
+    expect(wrapper.get('input[aria-label="Priority"]').element).toHaveProperty('value', '7')
+  })
+})

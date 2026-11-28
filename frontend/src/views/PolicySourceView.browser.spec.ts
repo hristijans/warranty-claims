@@ -30,6 +30,10 @@ describe('PolicySourceView in a real browser', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
+        if (new URL(req.url).pathname.endsWith('/rule-set')) {
+          const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [] }
+          return new Response(JSON.stringify({ ok: true, result: rs }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
         if (req.method === 'POST') body = await req.json()
         const result = { document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } }
         return new Response(JSON.stringify({ ok: true, result }), { status: 200, headers: { 'content-type': 'application/json' } })

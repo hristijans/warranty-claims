@@ -8,6 +8,8 @@ import Banner from '@/components/Banner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
+import RuleSetEditor from './RuleSetEditor.vue'
+
 const route = useRoute()
 const router = useRouter()
 const uploadId = String(route.params.id)
@@ -33,6 +35,12 @@ async function load() {
   loading.value = false
 }
 onMounted(load)
+
+// Rules add and remove links, so the clause list is read again without a loading state.
+async function refreshSource() {
+  const res = await getSource(uploadId)
+  if (res.ok) source.value = res.result
+}
 
 const selectedId = ref<string>()
 const caret = ref<number | null>(null)
@@ -179,7 +187,7 @@ function merge() {
           </ol>
         </section>
         <section class="editor" aria-label="Editor">
-          <EmptyState title="Rules and questions are written here." />
+          <RuleSetEditor :upload-id="uploadId" :clauses="clauses" @changed="refreshSource" @open-clause="select" />
         </section>
       </div>
     </template>
@@ -254,7 +262,7 @@ function merge() {
   padding-left: var(--p-graphite-spacing-4);
 }
 .editor {
-  border: 1px dashed var(--p-graphite-border);
+  border: 1px solid var(--p-graphite-border);
   border-radius: var(--p-graphite-radii-md);
 }
 </style>

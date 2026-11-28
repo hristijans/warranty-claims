@@ -368,6 +368,12 @@ POLICY_COMMANDS = {
     "policy_upload.issue_download_url",
     "clause.split",
     "clause.merge",
+    "fact.create",
+    "fact.update",
+    "fact.delete",
+    "rule.create",
+    "rule.update",
+    "rule.delete",
 }
 
 

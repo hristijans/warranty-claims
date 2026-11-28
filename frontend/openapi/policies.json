@@ -494,6 +494,577 @@
           }
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/rule-set": {
+      "get": {
+        "operationId": "policies_rules_api_get_rule_set",
+        "summary": "Get Rule Set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/facts": {
+      "post": {
+        "operationId": "policies_rules_api_create_fact",
+        "summary": "Create Fact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/facts/{fact_id}": {
+      "put": {
+        "operationId": "policies_rules_api_update_fact",
+        "summary": "Update Fact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "fact_id",
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactIn"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "operationId": "policies_rules_api_delete_fact",
+        "summary": "Delete Fact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "fact_id",
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/rules": {
+      "post": {
+        "operationId": "policies_rules_api_create_rule",
+        "summary": "Create Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/rules/{rule_id}": {
+      "put": {
+        "operationId": "policies_rules_api_update_rule",
+        "summary": "Update Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "operationId": "policies_rules_api_delete_rule",
+        "summary": "Delete Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -962,6 +1533,839 @@
           "offset"
         ],
         "title": "SplitIn",
+        "type": "object"
+      },
+      "And": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "and",
+            "default": "and",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operands": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/components/schemas/And",
+                  "cmp": "#/components/schemas/Comparison",
+                  "includes": "#/components/schemas/Includes",
+                  "not": "#/components/schemas/Not",
+                  "one_of": "#/components/schemas/OneOf",
+                  "or": "#/components/schemas/Or",
+                  "range": "#/components/schemas/InRange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Comparison"
+                },
+                {
+                  "$ref": "#/components/schemas/InRange"
+                },
+                {
+                  "$ref": "#/components/schemas/OneOf"
+                },
+                {
+                  "$ref": "#/components/schemas/Includes"
+                },
+                {
+                  "$ref": "#/components/schemas/And"
+                },
+                {
+                  "$ref": "#/components/schemas/Or"
+                },
+                {
+                  "$ref": "#/components/schemas/Not"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Operands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operands"
+        ],
+        "title": "And",
+        "type": "object"
+      },
+      "BooleanValue": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "boolean",
+            "default": "boolean",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "BooleanValue",
+        "type": "object"
+      },
+      "ClauseRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "ClauseRef",
+        "type": "object"
+      },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "cmp",
+            "default": "cmp",
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_id": {
+            "minLength": 1,
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "eq",
+              "ne",
+              "lt",
+              "le",
+              "gt",
+              "ge"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "discriminator": {
+              "mapping": {
+                "boolean": "#/components/schemas/BooleanValue",
+                "date": "#/components/schemas/DateValue",
+                "number": "#/components/schemas/NumberValue",
+                "text": "#/components/schemas/TextValue"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NumberValue"
+              },
+              {
+                "$ref": "#/components/schemas/BooleanValue"
+              },
+              {
+                "$ref": "#/components/schemas/DateValue"
+              },
+              {
+                "$ref": "#/components/schemas/TextValue"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "fact_id",
+          "op",
+          "value"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
+      "DateValue": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "date",
+            "default": "date",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "format": "date",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "DateValue",
+        "type": "object"
+      },
+      "FactOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FactType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "valid_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "used_by": {
+            "title": "Used By",
+            "type": "integer"
+          },
+          "asked": {
+            "title": "Asked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "unit",
+          "valid_range",
+          "options",
+          "used_by",
+          "asked"
+        ],
+        "title": "FactOut",
+        "type": "object"
+      },
+      "FactType": {
+        "enum": [
+          "number",
+          "boolean",
+          "date",
+          "text",
+          "choice",
+          "multi_choice",
+          "file"
+        ],
+        "title": "FactType",
+        "type": "string"
+      },
+      "InRange": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "range",
+            "default": "range",
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_id": {
+            "minLength": 1,
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/Interval"
+          }
+        },
+        "required": [
+          "fact_id",
+          "interval"
+        ],
+        "title": "InRange",
+        "type": "object"
+      },
+      "Includes": {
+        "additionalProperties": false,
+        "description": "A multi-choice fact's answer includes at least one of these options.",
+        "properties": {
+          "kind": {
+            "const": "includes",
+            "default": "includes",
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_id": {
+            "minLength": 1,
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fact_id",
+          "options"
+        ],
+        "title": "Includes",
+        "type": "object"
+      },
+      "Interval": {
+        "additionalProperties": false,
+        "description": "Bounds are None when unbounded; an unbounded side must be open.",
+        "properties": {
+          "lower": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          },
+          "lower_closed": {
+            "title": "Lower Closed",
+            "type": "boolean"
+          },
+          "upper_closed": {
+            "title": "Upper Closed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lower",
+          "upper",
+          "lower_closed",
+          "upper_closed"
+        ],
+        "title": "Interval",
+        "type": "object"
+      },
+      "Not": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "not",
+            "default": "not",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operand": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/components/schemas/And",
+                "cmp": "#/components/schemas/Comparison",
+                "includes": "#/components/schemas/Includes",
+                "not": "#/components/schemas/Not",
+                "one_of": "#/components/schemas/OneOf",
+                "or": "#/components/schemas/Or",
+                "range": "#/components/schemas/InRange"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "$ref": "#/components/schemas/InRange"
+              },
+              {
+                "$ref": "#/components/schemas/OneOf"
+              },
+              {
+                "$ref": "#/components/schemas/Includes"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              }
+            ],
+            "title": "Operand"
+          }
+        },
+        "required": [
+          "operand"
+        ],
+        "title": "Not",
+        "type": "object"
+      },
+      "NumberValue": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "number",
+            "default": "number",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "NumberValue",
+        "type": "object"
+      },
+      "OneOf": {
+        "additionalProperties": false,
+        "description": "A single-choice fact's answer is one of these options.",
+        "properties": {
+          "kind": {
+            "const": "one_of",
+            "default": "one_of",
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_id": {
+            "minLength": 1,
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fact_id",
+          "options"
+        ],
+        "title": "OneOf",
+        "type": "object"
+      },
+      "Or": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "or",
+            "default": "or",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operands": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/components/schemas/And",
+                  "cmp": "#/components/schemas/Comparison",
+                  "includes": "#/components/schemas/Includes",
+                  "not": "#/components/schemas/Not",
+                  "one_of": "#/components/schemas/OneOf",
+                  "or": "#/components/schemas/Or",
+                  "range": "#/components/schemas/InRange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Comparison"
+                },
+                {
+                  "$ref": "#/components/schemas/InRange"
+                },
+                {
+                  "$ref": "#/components/schemas/OneOf"
+                },
+                {
+                  "$ref": "#/components/schemas/Includes"
+                },
+                {
+                  "$ref": "#/components/schemas/And"
+                },
+                {
+                  "$ref": "#/components/schemas/Or"
+                },
+                {
+                  "$ref": "#/components/schemas/Not"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Operands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operands"
+        ],
+        "title": "Or",
+        "type": "object"
+      },
+      "Outcome": {
+        "enum": [
+          "replace",
+          "repair",
+          "reject",
+          "escalate"
+        ],
+        "title": "Outcome",
+        "type": "string"
+      },
+      "RuleOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "condition": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/components/schemas/And",
+                "cmp": "#/components/schemas/Comparison",
+                "includes": "#/components/schemas/Includes",
+                "not": "#/components/schemas/Not",
+                "one_of": "#/components/schemas/OneOf",
+                "or": "#/components/schemas/Or",
+                "range": "#/components/schemas/InRange"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "$ref": "#/components/schemas/InRange"
+              },
+              {
+                "$ref": "#/components/schemas/OneOf"
+              },
+              {
+                "$ref": "#/components/schemas/Includes"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              }
+            ],
+            "title": "Condition"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "source_clause": {
+            "$ref": "#/components/schemas/SourceClause"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClauseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "condition",
+          "outcome",
+          "priority",
+          "summary",
+          "content_hash",
+          "source_clause",
+          "clause"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RuleSetEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/RuleSetOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "RuleSetEnvelope",
+        "type": "object"
+      },
+      "RuleSetOut": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_status": {
+            "title": "Version Status",
+            "type": "string"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "version_id",
+          "version_status",
+          "editable",
+          "facts",
+          "rules"
+        ],
+        "title": "RuleSetOut",
+        "type": "object"
+      },
+      "SourceClause": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "minLength": 1,
+            "title": "Document Id",
+            "type": "string"
+          },
+          "char_start": {
+            "minimum": 0,
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "char_end": {
+            "minimum": 0,
+            "title": "Char End",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "char_start",
+          "char_end"
+        ],
+        "title": "SourceClause",
+        "type": "object"
+      },
+      "TextValue": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "text",
+            "default": "text",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "TextValue",
+        "type": "object"
+      },
+      "FactIn": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FactType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "valid_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "FactIn",
+        "type": "object"
+      },
+      "RuleIn": {
+        "properties": {
+          "condition": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/components/schemas/And",
+                "cmp": "#/components/schemas/Comparison",
+                "includes": "#/components/schemas/Includes",
+                "not": "#/components/schemas/Not",
+                "one_of": "#/components/schemas/OneOf",
+                "or": "#/components/schemas/Or",
+                "range": "#/components/schemas/InRange"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "$ref": "#/components/schemas/InRange"
+              },
+              {
+                "$ref": "#/components/schemas/OneOf"
+              },
+              {
+                "$ref": "#/components/schemas/Includes"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              }
+            ],
+            "title": "Condition"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "priority": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "clause_id": {
+            "title": "Clause Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "condition",
+          "outcome",
+          "clause_id"
+        ],
+        "title": "RuleIn",
         "type": "object"
       }
     }
