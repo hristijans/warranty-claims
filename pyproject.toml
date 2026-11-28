@@ -67,4 +67,5 @@ env = [
     "POSTGRES_APP_USER=test",
     "POSTGRES_APP_PASSWORD=test",
     "DJANGO_INSECURE_COOKIES=1",
+    "AI_BROKER_URL=memory://",
 ]

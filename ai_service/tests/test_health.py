@@ -18,7 +18,7 @@ def test_live_touches_nothing() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_ready_ok_and_failing(monkeypatch: object) -> None:
+def test_ready_ok_and_failing() -> None:
     health.CHECKS["broker"] = lambda: True
     try:
         assert client.get("/health/ready").json() == {"status": "ok"}
@@ -36,7 +36,7 @@ def test_ready_reports_unreachable_broker() -> None:
     try:
         response = client.get("/health/ready")
     finally:
-        celery_app.conf.broker_url = "memory://"
+        celery_app.conf.broker_url = "memory://"  # the value pytest-env sets
     assert response.status_code == 503
     assert response.json()["failing"] == ["broker"]
 

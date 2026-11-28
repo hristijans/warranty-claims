@@ -3,13 +3,13 @@
 set -euo pipefail
 backend_image="${1:?backend image}"
 ai_image="${2:?ai_service image}"
-probe='import hashlib, pathlib, engine
+probe='import hashlib, pathlib, pydantic, engine
 root = pathlib.Path(engine.__file__).parent
 digest = hashlib.sha256()
-for path in sorted(root.rglob("*.py")):
+for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
     digest.update(path.relative_to(root).as_posix().encode())
     digest.update(path.read_bytes())
-print(engine.ENGINE_VERSION, digest.hexdigest())'
+print(engine.ENGINE_VERSION, pydantic.VERSION, digest.hexdigest())'
 a=$(docker run --rm "$backend_image" python -c "$probe")
 b=$(docker run --rm "$ai_image" python -c "$probe")
 echo "backend:    $a"
