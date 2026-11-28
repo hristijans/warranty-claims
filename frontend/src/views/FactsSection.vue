@@ -19,8 +19,10 @@ import {
 import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
+import { fieldErrors, isStale, useAttempt } from './editorSave'
+
 const props = defineProps<{ uploadId: string; facts: FactView[]; editable: boolean }>()
-const emit = defineEmits<{ updated: [ruleSet: RuleSet] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string] }>()
 
 const TYPES: { value: FactType; label: string }[] = [
   { value: 'boolean', label: 'Yes/No' },
@@ -46,12 +48,13 @@ const blank = (): Draft => ({ name: '', type: 'boolean', unit: '', lower: '', up
 
 const open = ref(false)
 const editingId = ref<string | null>(null)
+let editingHash = ''
 const draft = ref<Draft>(blank())
 const saving = ref(false)
 const errors = ref<Record<string, string>>({})
 const saveError = ref<string>()
 const notice = ref<string>()
-let attempt: { sig: string; key: string } | null = null
+const attempt = useAttempt()
 
 const isChoice = computed(() => draft.value.type === 'choice' || draft.value.type === 'multi_choice')
 
@@ -73,6 +76,7 @@ function startEdit(f: FactView) {
     options: f.options.length ? [...f.options] : ['', ''],
   }
   editingId.value = f.id
+  editingHash = f.content_hash
   reset()
   open.value = true
 }
@@ -80,7 +84,7 @@ function reset() {
   errors.value = {}
   saveError.value = undefined
   notice.value = undefined
-  attempt = null
+  attempt.clear()
 }
 function close() {
   if (!saving.value) open.value = false
@@ -101,32 +105,30 @@ async function save() {
   if (saving.value) return
   const input = body()
   const sig = JSON.stringify([editingId.value, input])
-  if (!attempt || attempt.sig !== sig) attempt = { sig, key: newIdempotencyKey() }
+  const key = attempt.keyFor(sig)
   saving.value = true
   errors.value = {}
   saveError.value = undefined
   const id = editingId.value
-  const res = id === null ? await createFact(props.uploadId, input, attempt.key) : await updateFact(props.uploadId, id, input, attempt.key)
+  const res = id === null ? await createFact(props.uploadId, input, key) : await updateFact(props.uploadId, id, input, editingHash, key)
   saving.value = false
   if (res.ok) {
-    attempt = null
+    attempt.clear()
     open.value = false
     emit('updated', res.result)
     return
   }
   const used = inUse(res.error)
-  if (used) {
-    attempt = null
+  if (isStale(res.error)) {
+    attempt.clear()
+    open.value = false
+    emit('stale', res.error.message)
+  } else if (used) {
+    attempt.clear()
     saveError.value = `In use by ${used.count} rules and questions. Change those first.`
   } else if (res.error.code === 'Validation') {
-    attempt = null
-    const next: Record<string, string> = {}
-    const d = res.error.details
-    for (const f of ['name', 'type', 'unit', 'valid_range', 'options']) {
-      // Nested input errors arrive as "valid_range.lower"; show them under the whole field.
-      const hit = Array.isArray(d) ? d.find((e) => e.field === f || e.field?.startsWith(`${f}.`)) : undefined
-      if (hit) next[f] = hit.message
-    }
+    attempt.clear()
+    const next = fieldErrors(res.error, ['name', 'type', 'unit', 'valid_range', 'options'])
     errors.value = next
     if (!Object.keys(next).length) saveError.value = res.error.message
   } else saveError.value = res.error.message
@@ -148,10 +150,15 @@ function askDelete(f: FactView) {
 async function confirmDelete() {
   const f = target.value
   if (!f) return
-  const res = await deleteFact(props.uploadId, f.id, deleteKey)
+  const res = await deleteFact(props.uploadId, f.id, f.content_hash, deleteKey)
   if (res.ok) {
     target.value = null
     emit('updated', res.result)
+    return
+  }
+  if (isStale(res.error)) {
+    target.value = null
+    emit('stale', res.error.message)
     return
   }
   const used = inUse(res.error)

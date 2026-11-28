@@ -41,3 +41,20 @@ cd frontend && npm ci && npm run build && npm run typecheck && npx vitest run
 ```
 
 Toolchain versions: `docs/toolchain-versions.md`.
+
+## Definition of done
+
+A story is done when all of these hold:
+
+1. The checks above pass: ruff, mypy, import-linter, pytest (engine included), `npm run build`, `npx vitest run` and `npm run test:browser`.
+2. If the story changes an API route or schema, the generated client is regenerated and committed.
+3. If the story touches Docker Compose, auth, CSRF, cookies, CORS or any environment setting, run the stack smoke check below on a fresh `docker compose up -d --wait` and note the result in the story file. Unit and browser tests do not exercise this wiring.
+
+Stack smoke check:
+
+```bash
+docker compose down -v && docker compose up -d --wait
+docker compose exec backend python manage.py seed_initial_data
+# sign in as the seeded admin in the browser, open Policies, upload a small PDF,
+# and see it reach "Ready for review"
+```

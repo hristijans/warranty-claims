@@ -89,7 +89,7 @@ def _link(upload: PolicyUpload, start: int, end: int, kind: str = "rules") -> No
     version = PolicyVersion.objects.get(upload=upload)
     item = {
         "id": f"{kind}-1",
-        "source_clause": {"document_id": attempt.pk, "char_start": start, "char_end": end},
+        "source_clause": {"document_id": attempt.upload_id, "char_start": start, "char_end": end},
     }
     version.rule_set = {**version.rule_set, kind: [item]}
     version.save()

@@ -1,7 +1,7 @@
 """Pure domain engine. Imports nothing from the repo and no framework, DB or network."""
 
 from engine.canonical import canonical_bytes, content_hash
-from engine.findings import Finding, find_range_findings
+from engine.findings import Finding, RangeAnalysis, analyze_ranges, find_range_findings
 from engine.intervals import Interval
 from engine.numbers import StrictDecimal, canonical_decimal
 from engine.schema import (
@@ -60,6 +60,8 @@ __all__ = [
     "TextValue",
     "Value",
     "Violation",
+    "RangeAnalysis",
+    "analyze_ranges",
     "find_range_findings",
     "ViolationCode",
     "canonical_bytes",

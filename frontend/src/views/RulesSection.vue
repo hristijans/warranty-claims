@@ -23,6 +23,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 import ConditionBuilder from './ConditionBuilder.vue'
+import { isStale, useAttempt } from './editorSave'
 import { clauseLabel, conditionFacts, fromCondition, newTerm, toCondition, type Group, type TermDraft } from './ruleDraft'
 
 const props = defineProps<{
@@ -33,8 +34,9 @@ const props = defineProps<{
   editable: boolean
   findings: Finding[]
   findingsState: 'loading' | 'ok' | 'failed'
+  notAnalyzed: { fact_id: string; fact_name: string }[]
 }>()
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; 'retry-findings': [] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; 'retry-findings': []; stale: [message: string] }>()
 
 const KIND_LABEL = { gap: 'Gap', overlap: 'Overlap' } as const
 const findingsOf = (ruleId: string) => props.findingsState !== 'ok' ? [] : props.findings.filter((f) => f.rules.some((r) => r.id === ruleId))
@@ -62,6 +64,7 @@ const clauseOptions = computed(() => props.clauses.map((c) => ({ id: c.id, label
 
 const open = ref(false)
 const editingId = ref<string | null>(null)
+let editingHash = ''
 const group = ref<Group>('and')
 const terms = ref<TermDraft[]>([])
 const outcome = ref<Outcome>('reject')
@@ -72,7 +75,7 @@ const conditionError = ref<string>()
 const clauseError = ref<string>()
 const saveError = ref<string>()
 const editNotice = ref<string>()
-let attempt: { sig: string; key: string } | null = null
+const attempt = useAttempt()
 
 function startCreate() {
   editingId.value = null
@@ -92,6 +95,7 @@ function startEdit(r: RuleView) {
   }
   editNotice.value = undefined
   editingId.value = r.id
+  editingHash = r.content_hash
   group.value = parsed.group
   terms.value = parsed.terms
   outcome.value = r.outcome
@@ -102,7 +106,7 @@ function startEdit(r: RuleView) {
 }
 function reset() {
   conditionError.value = clauseError.value = saveError.value = undefined
-  attempt = null
+  attempt.clear()
 }
 function close() {
   if (!saving.value) open.value = false
@@ -126,20 +130,24 @@ async function save() {
   if (priorityError.value) return
   const body = input()
   const sig = JSON.stringify([editingId.value, body])
-  if (!attempt || attempt.sig !== sig) attempt = { sig, key: newIdempotencyKey() }
+  const key = attempt.keyFor(sig)
   saving.value = true
   conditionError.value = clauseError.value = saveError.value = undefined
   const id = editingId.value
-  const res = id === null ? await createRule(props.uploadId, body, attempt.key) : await updateRule(props.uploadId, id, body, attempt.key)
+  const res = id === null ? await createRule(props.uploadId, body, key) : await updateRule(props.uploadId, id, body, editingHash, key)
   saving.value = false
   if (res.ok) {
-    attempt = null
+    attempt.clear()
     open.value = false
     emit('updated', res.result)
     return
   }
-  if (res.error.code === 'Validation') {
-    attempt = null
+  if (isStale(res.error)) {
+    attempt.clear()
+    open.value = false
+    emit('stale', res.error.message)
+  } else if (res.error.code === 'Validation') {
+    attempt.clear()
     clauseError.value = fieldMessage(res.error, 'clause_id')
     const d = res.error.details
     const cond = Array.isArray(d) ? d.find((f) => f.field?.startsWith('condition')) : undefined
@@ -157,7 +165,12 @@ function askDelete(r: RuleView) {
 async function confirmDelete() {
   const r = target.value
   if (!r) return
-  const res = await deleteRule(props.uploadId, r.id, deleteKey)
+  const res = await deleteRule(props.uploadId, r.id, r.content_hash, deleteKey)
+  if (!res.ok && isStale(res.error)) {
+    target.value = null
+    emit('stale', res.error.message)
+    return
+  }
   if (!res.ok) throw new Error(res.error.message)
   target.value = null
   emit('updated', res.result)
@@ -178,6 +191,11 @@ const dialogOpen = computed({
       <Button v-if="editable && rules.length" label="Add rule" size="small" @click="startCreate" />
     </header>
     <Banner v-if="findingsState === 'failed'" variant="warning" message="Range findings could not be checked." :action="{ label: 'Retry' }" @action="emit('retry-findings')" />
+    <Banner
+      v-else-if="findingsState === 'ok' && notAnalyzed.length"
+      variant="info"
+      :message="`Range findings may be incomplete for ${notAnalyzed.map((f) => f.fact_name).join(', ')}: a rule on ${notAnalyzed.length === 1 ? 'it' : 'them'} could not be analysed, so a gap there would not be reported.`"
+    />
 
     <Banner v-if="editNotice" variant="warning" :message="editNotice" />
     <form v-if="open" class="panel" novalidate @submit.prevent="save">
@@ -372,7 +390,7 @@ h3 {
   margin-left: var(--p-graphite-spacing-2);
   padding: 0 var(--p-graphite-spacing-2);
   border: 1px solid var(--p-graphite-warning);
-  border-radius: var(--p-graphite-radii-md);
+  border-radius: var(--p-graphite-radii-sm);
   background: var(--p-graphite-warning-tint);
   color: var(--p-graphite-warning);
   font: inherit;

@@ -87,7 +87,7 @@ def _ensure_clauses(attempt: UploadAttempt, text: str) -> None:
 def _build(
     upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion, text: str
 ) -> SourceOut:
-    links = logic.links_in(version.rule_set, attempt.pk)
+    links = logic.links_in(version.rule_set, upload.pk)
     out: list[ClauseOut] = []
     for clause in Clause.objects.filter(attempt=attempt).order_by("char_start"):
         mine = logic.links_to(links, clause.char_start, clause.char_end)
@@ -103,7 +103,7 @@ def _build(
                 linked=[LinkedItem(kind=x.kind, id=x.id) for x in mine],  # type: ignore[arg-type]
             )
         )
-    return SourceOut(upload=_upload_out(upload), document_id=str(attempt.pk), clauses=out)
+    return SourceOut(upload=_upload_out(upload), document_id=str(upload.pk), clauses=out)
 
 
 @router.get(
@@ -186,7 +186,7 @@ def split_clause(
     def handle(ctx: CommandContext) -> SourceOut:
         upload, attempt, version, text = _locked(upload_id)
         clause = _clause(attempt, clause_id)
-        links = logic.links_in(version.rule_set, attempt.pk)
+        links = logic.links_in(version.rule_set, upload.pk)
         count = len(logic.links_to(links, clause.char_start, clause.char_end))
         if count:
             raise _in_use(count)
@@ -242,7 +242,7 @@ def merge_with_next(
         )
         if following is None:
             raise validation_error("There is no next clause to merge with")
-        links = logic.links_in(version.rule_set, attempt.pk)
+        links = logic.links_in(version.rule_set, upload.pk)
         count = len(logic.links_to(links, clause.char_start, clause.char_end)) + len(
             logic.links_to(links, following.char_start, following.char_end)
         )

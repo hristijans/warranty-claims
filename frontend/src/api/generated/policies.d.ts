@@ -118,7 +118,7 @@ export interface paths {
          * Get Range Findings
          * @description Read-only: recomputed from the stored Rule Set on every call; nothing is written.
          */
-        get: operations["policies_rules_api_get_range_findings"];
+        get: operations["policies_read_api_get_range_findings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Rule Set */
-        get: operations["policies_rules_api_get_rule_set"];
+        get: operations["policies_read_api_get_rule_set"];
         put?: never;
         post?: never;
         delete?: never;
@@ -154,7 +154,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create Fact */
-        post: operations["policies_rules_api_create_fact"];
+        post: operations["policies_facts_api_create_fact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -170,10 +170,10 @@ export interface paths {
         };
         get?: never;
         /** Update Fact */
-        put: operations["policies_rules_api_update_fact"];
+        put: operations["policies_facts_api_update_fact"];
         post?: never;
         /** Delete Fact */
-        delete: operations["policies_rules_api_delete_fact"];
+        delete: operations["policies_facts_api_delete_fact"];
         options?: never;
         head?: never;
         patch?: never;
@@ -224,7 +224,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create Question */
-        post: operations["policies_rules_api_create_question"];
+        post: operations["policies_questions_api_create_question"];
         delete?: never;
         options?: never;
         head?: never;
@@ -240,10 +240,10 @@ export interface paths {
         };
         get?: never;
         /** Update Question */
-        put: operations["policies_rules_api_update_question"];
+        put: operations["policies_questions_api_update_question"];
         post?: never;
         /** Delete Question */
-        delete: operations["policies_rules_api_delete_question"];
+        delete: operations["policies_questions_api_delete_question"];
         options?: never;
         head?: never;
         patch?: never;
@@ -259,7 +259,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Move Question */
-        post: operations["policies_rules_api_move_question"];
+        post: operations["policies_questions_api_move_question"];
         delete?: never;
         options?: never;
         head?: never;
@@ -481,6 +481,8 @@ export interface components {
             upload_id: string;
             /** Findings */
             findings: components["schemas"]["FindingOut"][];
+            /** Not Fully Analyzed */
+            not_fully_analyzed: components["schemas"]["PartialFact"][];
         };
         /**
          * Interval
@@ -495,6 +497,13 @@ export interface components {
             lower_closed: boolean;
             /** Upper Closed */
             upper_closed: boolean;
+        };
+        /** PartialFact */
+        PartialFact: {
+            /** Fact Id */
+            fact_id: string;
+            /** Fact Name */
+            fact_name: string;
         };
         /** And */
         And: {
@@ -569,6 +578,8 @@ export interface components {
             used_by: number;
             /** Asked */
             asked: boolean;
+            /** Content Hash */
+            content_hash: string;
         };
         /**
          * FactType
@@ -754,6 +765,22 @@ export interface components {
              */
             options: string[];
         };
+        /** FactEditIn */
+        FactEditIn: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["FactType"];
+            /** Unit */
+            unit?: string | null;
+            valid_range?: components["schemas"]["Interval"] | null;
+            /**
+             * Options
+             * @default []
+             */
+            options: string[];
+            /** Expected Hash */
+            expected_hash: string;
+        };
         /** RuleIn */
         RuleIn: {
             /** Condition */
@@ -766,6 +793,21 @@ export interface components {
             priority: number;
             /** Clause Id */
             clause_id: string;
+        };
+        /** RuleEditIn */
+        RuleEditIn: {
+            /** Condition */
+            condition: components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"];
+            outcome: components["schemas"]["Outcome"];
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /** Clause Id */
+            clause_id: string;
+            /** Expected Hash */
+            expected_hash: string;
         };
         /** QuestionIn */
         QuestionIn: {
@@ -786,6 +828,8 @@ export interface components {
             trigger?: (components["schemas"]["Comparison"] | components["schemas"]["InRange"] | components["schemas"]["OneOf"] | components["schemas"]["Includes"] | components["schemas"]["And"] | components["schemas"]["Or"] | components["schemas"]["Not"]) | null;
             /** Clause Id */
             clause_id: string;
+            /** Expected Hash */
+            expected_hash: string;
         };
         /** MoveIn */
         MoveIn: {
@@ -794,6 +838,8 @@ export interface components {
              * @enum {string}
              */
             direction: "up" | "down";
+            /** Expected Hash */
+            expected_hash: string;
         };
     };
     responses: never;
@@ -1139,7 +1185,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_get_range_findings: {
+    policies_read_api_get_range_findings: {
         parameters: {
             query?: never;
             header?: never;
@@ -1179,7 +1225,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_get_rule_set: {
+    policies_read_api_get_rule_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -1219,7 +1265,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_create_fact: {
+    policies_facts_api_create_fact: {
         parameters: {
             query?: never;
             header?: {
@@ -1274,7 +1320,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_update_fact: {
+    policies_facts_api_update_fact: {
         parameters: {
             query?: never;
             header?: {
@@ -1288,7 +1334,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FactIn"];
+                "application/json": components["schemas"]["FactEditIn"];
             };
         };
         responses: {
@@ -1330,9 +1376,11 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_delete_fact: {
+    policies_facts_api_delete_fact: {
         parameters: {
-            query?: never;
+            query: {
+                expected_hash: string;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -1451,7 +1499,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RuleIn"];
+                "application/json": components["schemas"]["RuleEditIn"];
             };
         };
         responses: {
@@ -1495,7 +1543,9 @@ export interface operations {
     };
     policies_rules_api_delete_rule: {
         parameters: {
-            query?: never;
+            query: {
+                expected_hash: string;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -1545,7 +1595,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_create_question: {
+    policies_questions_api_create_question: {
         parameters: {
             query?: never;
             header?: {
@@ -1600,7 +1650,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_update_question: {
+    policies_questions_api_update_question: {
         parameters: {
             query?: never;
             header?: {
@@ -1656,9 +1706,11 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_delete_question: {
+    policies_questions_api_delete_question: {
         parameters: {
-            query?: never;
+            query: {
+                expected_hash: string;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -1708,7 +1760,7 @@ export interface operations {
             };
         };
     };
-    policies_rules_api_move_question: {
+    policies_questions_api_move_question: {
         parameters: {
             query?: never;
             header?: {

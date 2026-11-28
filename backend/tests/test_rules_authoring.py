@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import pytest
@@ -30,7 +31,36 @@ CHOICE = {"name": "Terminal", "type": "choice", "options": ["Clean", "Corroded"]
 BOOL = {"name": "Seal intact", "type": "boolean"}
 
 
-def _send(client: Client, method: str, path: str, body: Any = None, key: str = "k") -> Any:
+_ITEM = re.compile(r"^(/api/policy-uploads/\d+)/(facts|rules|questions)/([^/]+)(/move)?$")
+
+
+def _current_hash(client: Client, path: str) -> str | None:
+    match = _ITEM.match(path)
+    if match is None:
+        return None
+    got = client.get(f"{match.group(1)}/rule-set")
+    if got.status_code != 200:
+        return None
+    items = got.json()["result"][match.group(2)]
+    return next((i["content_hash"] for i in items if i["id"] == match.group(3)), None)
+
+
+def _send(
+    client: Client,
+    method: str,
+    path: str,
+    body: Any = None,
+    key: str = "k",
+    expected: str | None = None,
+) -> Any:
+    """Edits of an existing item carry its current hash unless `expected` overrides it."""
+    if method in ("put", "delete") or path.endswith("/move"):
+        expected = expected or _current_hash(client, path)
+    if expected is not None:
+        if method == "delete":
+            path = f"{path}?expected_hash={expected}"
+        else:
+            body = {**body, "expected_hash": expected}
     return (
         getattr(client, method)(
             path, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=key
@@ -601,7 +631,7 @@ def test_deleting_a_question_other_triggers_depend_on_is_in_use(ctx: Ctx) -> Non
     _q(ctx, b, "QB", trigger=_cmp_bool(a))
     blocked = _send(ctx.client, "delete", f"{ctx.base}/questions/{first['id']}", None, ctx.key())
     assert blocked.status_code == 409
-    assert blocked.json()["error"]["details"] == {"count": 1, "things": "questions"}
+    assert blocked.json()["error"]["details"] == {"count": 1, "things": "question"}
     # the fact stays protected while a question asks it
     assert _send(ctx.client, "delete", f"{ctx.base}/facts/{a}", None, ctx.key()).status_code == 409
     second = ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["questions"][1]
@@ -677,3 +707,108 @@ def test_range_findings_need_an_admin(ctx: Ctx, technician: Client) -> None:
     path = f"{ctx.base}/range-findings"
     assert technician.get(path).status_code == 403
     assert Client().get(path).status_code == 401
+
+
+def test_findings_say_which_facts_were_not_fully_analyzed(ctx: Ctx) -> None:
+    v, s = ctx.fact_id(NUMBER), ctx.fact_id(BOOL)
+    assert ctx.rule(group(rng(v, "0", "7", True, True))).status_code == 200
+    assert ctx.rule(group(rng(v, "8", "15", True, True))).status_code == 200
+    result = ctx.client.get(f"{ctx.base}/range-findings").json()["result"]
+    assert result["not_fully_analyzed"] == [] and len(result["findings"]) == 1
+    # The editor only writes flat rules, but the engine accepts any shape: an Or that mixes the
+    # numeric Fact with another one cannot be separated, so gaps for it are no longer trusted.
+    version = PolicyVersion.objects.get(upload=ctx.upload)
+    mixed = {
+        "kind": "or",
+        "operands": [group(rng(v, "9", "10"), _cmp_bool(s)["operands"][0]), _cmp_bool(s)],
+    }
+    first = version.rule_set["rules"][0]
+    version.rule_set["rules"].append({**first, "id": "r-mixed", "condition": mixed})
+    version.save()
+    after = ctx.client.get(f"{ctx.base}/range-findings").json()["result"]
+    assert after["findings"] == []
+    assert after["not_fully_analyzed"] == [{"fact_id": v, "fact_name": "Voltage"}]
+
+
+# ---- Retro: stale-edit protection ------------------------------------------------------------
+
+
+def _hash_of(ctx: Ctx, kind: str, item_id: str) -> str:
+    items = ctx.client.get(f"{ctx.base}/rule-set").json()["result"][kind]
+    return str(next(i["content_hash"] for i in items if i["id"] == item_id))
+
+
+def _stale(response: Any) -> None:
+    assert response.status_code == 409, response.content
+    assert response.json()["error"]["code"] == "StaleBase"
+
+
+def test_a_stale_fact_edit_or_delete_is_refused_and_changes_nothing(ctx: Ctx) -> None:
+    fid = ctx.fact_id(NUMBER)
+    seen = _hash_of(ctx, "facts", fid)
+    assert (
+        _send(ctx.client, "put", f"{ctx.base}/facts/{fid}", {**NUMBER, "name": "A"}, ctx.key())
+    ).status_code == 200
+    audits = AuditEntry.objects.count()
+    renamed = {**NUMBER, "name": "B"}
+    _stale(_send(ctx.client, "put", f"{ctx.base}/facts/{fid}", renamed, ctx.key(), seen))
+    _stale(_send(ctx.client, "delete", f"{ctx.base}/facts/{fid}", None, ctx.key(), seen))
+    assert AuditEntry.objects.count() == audits
+    assert ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["facts"][0]["name"] == "A"
+
+
+def test_a_stale_rule_edit_or_delete_is_refused(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    rules = ctx.rule(group(rng(v, "0", "7", True, True))).json()["result"]["rules"]
+    rid = rules[0]["id"]
+    seen = rules[0]["content_hash"]
+    body = {
+        "condition": group(rng(v, "0", "8", True, True)),
+        "outcome": "reject",
+        "clause_id": ctx.clauses[0]["id"],
+    }
+    assert _send(ctx.client, "put", f"{ctx.base}/rules/{rid}", body, ctx.key()).status_code == 200
+    _stale(_send(ctx.client, "put", f"{ctx.base}/rules/{rid}", body, ctx.key(), seen))
+    _stale(_send(ctx.client, "delete", f"{ctx.base}/rules/{rid}", None, ctx.key(), seen))
+    assert len(ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["rules"]) == 1
+
+
+def test_a_stale_question_edit_delete_or_move_is_refused(ctx: Ctx) -> None:
+    a, b = ctx.fact_id(NUMBER), ctx.fact_id(BOOL)
+    _q(ctx, a, "First?")
+    questions = _q(ctx, b, "Second?").json()["result"]["questions"]
+    first, second = questions[0], questions[1]
+    seen = second["content_hash"]
+    moved = {"direction": "up"}
+    path = f"{ctx.base}/questions/{second['id']}"
+    assert _send(ctx.client, "post", f"{path}/move", moved, ctx.key()).status_code == 200
+    _stale(_send(ctx.client, "post", f"{path}/move", {"direction": "down"}, ctx.key(), seen))
+    edit = {"text": "Changed?", "clause_id": ctx.clauses[0]["id"]}
+    _stale(_send(ctx.client, "put", path, edit, ctx.key(), seen))
+    _stale(_send(ctx.client, "delete", path, None, ctx.key(), seen))
+    now = ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["questions"]
+    assert [q["id"] for q in now] == [second["id"], first["id"]]
+
+
+def test_a_missing_expected_hash_is_rejected(ctx: Ctx) -> None:
+    fid = ctx.fact_id(NUMBER)
+    unguarded = ctx.client.put(
+        f"{ctx.base}/facts/{fid}",
+        NUMBER,
+        content_type="application/json",
+        HTTP_IDEMPOTENCY_KEY="k",
+    )
+    assert unguarded.status_code == 422
+    bare = ctx.client.delete(
+        f"{ctx.base}/facts/{fid}", content_type="application/json", HTTP_IDEMPOTENCY_KEY="k2"
+    )
+    assert bare.status_code == 422
+
+
+def test_rule_set_links_use_the_upload_id_so_they_survive_re_upload(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    rule = ctx.rule(group(rng(v, "0", "7", True, True))).json()["result"]["rules"][0]
+    assert rule["source_clause"]["document_id"] == str(ctx.upload.pk)
+    source = ctx.client.get(f"{ctx.base}/source").json()["result"]
+    assert source["document_id"] == str(ctx.upload.pk)
+    assert source["clauses"][0]["link_count"] == 1

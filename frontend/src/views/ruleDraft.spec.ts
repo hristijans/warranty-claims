@@ -13,6 +13,7 @@ const fact = (id: string, type: FactView['type'], extra: Partial<FactView> = {})
   options: [],
   used_by: 0,
   asked: false,
+  content_hash: 'f'.repeat(64),
   ...extra,
 })
 const facts = [

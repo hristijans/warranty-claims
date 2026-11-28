@@ -265,12 +265,26 @@ def _group(
     return groups, points, skipped
 
 
+@dataclass(frozen=True)
+class RangeAnalysis:
+    findings: list[Finding]
+    # Numeric Facts where a Rule could not be analysed, so gaps may be hidden for them.
+    not_fully_analyzed: tuple[str, ...]
+
+
 def find_range_findings(rule_set: RuleSet) -> list[Finding]:
+    return analyze_ranges(rule_set).findings
+
+
+def analyze_ranges(rule_set: RuleSet) -> RangeAnalysis:
     findings: list[Finding] = []
+    partial: list[str] = []
     for fact in rule_set.facts:
         if fact.type is not FactType.NUMBER or fact.valid_range is None:
             continue
         groups, points, skipped = _group(rule_set, fact)
+        if skipped:
+            partial.append(fact.id)
         for rest in sorted(groups):
             members = groups[rest]
             if len(members) < 2:
@@ -292,7 +306,7 @@ def find_range_findings(rule_set: RuleSet) -> list[Finding]:
                         involved,
                     )
                 )
-    return findings
+    return RangeAnalysis(findings, tuple(partial))
 
 
-__all__ = ["Finding", "find_range_findings"]
+__all__ = ["Finding", "RangeAnalysis", "analyze_ranges", "find_range_findings"]

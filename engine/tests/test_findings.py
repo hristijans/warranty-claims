@@ -6,7 +6,7 @@ from functools import partial
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from engine import Fact, FactType, Interval, Rule, RuleSet, find_range_findings
+from engine import Fact, FactType, Interval, Rule, RuleSet, analyze_ranges, find_range_findings
 from engine import findings as findings_module
 from engine.findings import Piece, coverage, covers
 from engine.schema import And, Comparison, InRange, Not, NumberValue, Or
@@ -277,6 +277,17 @@ def test_gaps_are_never_reported_while_an_unanalyzable_rule_touches_the_fact() -
         ],
     )
     assert [f for f in find_range_findings(rs) if f.kind == "gap"] == []
+    assert analyze_ranges(rs).not_fully_analyzed == ("x", "y")
+
+
+def test_a_fully_analysed_rule_set_reports_no_partial_facts() -> None:
+    rs = ruleset(
+        [fact("x", "0", "100")],
+        [rule("a", grp(rng("x", iv("0", "10")))), rule("b", grp(rng("x", iv("20", "100"))))],
+    )
+    result = analyze_ranges(rs)
+    assert result.not_fully_analyzed == ()
+    assert result.findings == find_range_findings(rs)
 
 
 def test_equivalent_other_terms_group_together() -> None:

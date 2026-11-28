@@ -26,8 +26,8 @@ describe('Rule set editor in a real browser', () => {
     const long = 'All of: ' + Array.from({ length: 12 }, (_, i) => `Voltage reading ${i} is at least 12.0001 and below 12.6 V`).join('; ')
     const clauses = [{ id: '1', label: 'C1', page: 1, char_start: 0, char_end: 9, text: 'Alpha one', link_count: 1, linked: [] }]
     const facts = [
-      { id: 'f1', name: 'Voltage', type: 'number', unit: 'V', options: [], used_by: 1, asked: false, valid_range: { lower: '0', upper: '15', lower_closed: true, upper_closed: true } },
-      { id: 'f2', name: 'Terminal', type: 'choice', unit: null, options: ['Clean', 'Corroded'], used_by: 0, asked: true, valid_range: null },
+      { id: 'f1', name: 'Voltage', type: 'number', unit: 'V', options: [], used_by: 1, asked: false, content_hash: 'f'.repeat(64), valid_range: { lower: '0', upper: '15', lower_closed: true, upper_closed: true } },
+      { id: 'f2', name: 'Terminal', type: 'choice', unit: null, options: ['Clean', 'Corroded'], used_by: 0, asked: true, content_hash: 'f'.repeat(64), valid_range: null },
     ]
     const rule = {
       id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: long,
@@ -37,7 +37,7 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
-        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [] })
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [] })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),

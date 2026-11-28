@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { getRangeFindings, getRuleSet, type Clause, type Finding, type RuleSet } from '@/api/policies'
+import { getRangeFindings, getRuleSet, type Clause, type Finding, type FindingsResult, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 
 import FactsSection from './FactsSection.vue'
@@ -17,6 +17,8 @@ const loadError = ref<string>()
 const tab = ref<'rules' | 'questions'>('rules')
 
 const findings = ref<Finding[]>([])
+const notAnalyzed = ref<FindingsResult['not_fully_analyzed']>([])
+const staleNotice = ref<string>()
 const findingsState = ref<'loading' | 'ok' | 'failed'>('loading')
 let findingsSeq = 0
 /** Recomputed by the backend after every load and save; a failed check is never shown as "no findings". */
@@ -27,6 +29,7 @@ async function loadFindings() {
   if (seq !== findingsSeq) return
   if (res.ok) {
     findings.value = res.result.findings
+    notAnalyzed.value = res.result.not_fully_analyzed
     findingsState.value = 'ok'
   } else findingsState.value = 'failed'
 }
@@ -44,7 +47,18 @@ async function load() {
 }
 onMounted(load)
 
+/** Another tab or admin saved first: show why nothing was saved and reload what is current. */
+async function stale(message: string) {
+  staleNotice.value = message
+  const res = await getRuleSet(props.uploadId)
+  if (res.ok) {
+    ruleSet.value = res.result
+    void loadFindings()
+  }
+}
+
 function updated(next: RuleSet) {
+  staleNotice.value = undefined
   ruleSet.value = next
   void loadFindings()
   emit('changed')
@@ -61,14 +75,17 @@ function updated(next: RuleSet) {
         <button type="button" role="tab" :class="['tab', { 'tab-active': tab === 'questions' }]" :aria-selected="tab === 'questions'" @click="tab = 'questions'">Questions</button>
       </div>
       <Banner v-if="!ruleSet.editable" variant="info" message="Only a draft can be edited." />
+      <Banner v-if="staleNotice" variant="warning" :message="`${staleNotice} Your change was not saved; the list now shows the latest.`" />
       <div v-show="tab === 'rules'" class="stack" role="tabpanel">
-        <FactsSection :upload-id="uploadId" :facts="ruleSet.facts" :editable="ruleSet.editable" @updated="updated" />
+        <FactsSection :upload-id="uploadId" :facts="ruleSet.facts" :editable="ruleSet.editable" @updated="updated" @stale="stale" />
         <RulesSection
           :upload-id="uploadId"
           :facts="ruleSet.facts"
           :rules="ruleSet.rules"
           :findings="findings"
           :findings-state="findingsState"
+          :not-analyzed="notAnalyzed"
+          @stale="stale"
           @retry-findings="loadFindings"
           :clauses="clauses"
           :editable="ruleSet.editable"
@@ -84,6 +101,7 @@ function updated(next: RuleSet) {
           :clauses="clauses"
           :editable="ruleSet.editable"
           @updated="updated"
+          @stale="stale"
           @open-clause="emit('open-clause', $event)"
         />
       </div>

@@ -3,6 +3,7 @@ import { policiesClient } from './client'
 import { settle } from './brands'
 
 export { fieldMessage, newIdempotencyKey } from './brands'
+export type { ErrorBody } from './brands'
 
 export type PolicyUpload = components['schemas']['UploadOut']
 export type PolicyAttempt = components['schemas']['AttemptOut']
@@ -67,6 +68,7 @@ export type Finding = components['schemas']['FindingOut']
 export type RuleView = components['schemas']['RuleOut']
 export type FactInput = components['schemas']['FactIn']
 export type RuleInput = components['schemas']['RuleIn']
+export type FindingsResult = components['schemas']['FindingsOut']
 export type Condition = RuleInput['condition']
 export type Outcome = RuleInput['outcome']
 export type FactType = FactView['type']
@@ -78,7 +80,7 @@ export const getRuleSet = (uploadId: string) =>
   settle<RuleSet>(policiesClient.GET('/api/policy-uploads/{upload_id}/rule-set', { params: { path: at(uploadId) } }))
 
 export const getRangeFindings = (uploadId: string) =>
-  settle<{ upload_id: string; findings: Finding[] }>(
+  settle<FindingsResult>(
     policiesClient.GET('/api/policy-uploads/{upload_id}/range-findings', { params: { path: at(uploadId) } }),
   )
 
@@ -87,18 +89,18 @@ export const createFact = (uploadId: string, body: FactInput, key: string) =>
     policiesClient.POST('/api/policy-uploads/{upload_id}/facts', { body, params: { path: at(uploadId), header: header(key) } }),
   )
 
-export const updateFact = (uploadId: string, factId: string, body: FactInput, key: string) =>
+export const updateFact = (uploadId: string, factId: string, body: FactInput, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.PUT('/api/policy-uploads/{upload_id}/facts/{fact_id}', {
-      body,
+      body: { ...body, expected_hash: expectedHash },
       params: { path: { ...at(uploadId), fact_id: factId }, header: header(key) },
     }),
   )
 
-export const deleteFact = (uploadId: string, factId: string, key: string) =>
+export const deleteFact = (uploadId: string, factId: string, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.DELETE('/api/policy-uploads/{upload_id}/facts/{fact_id}', {
-      params: { path: { ...at(uploadId), fact_id: factId }, header: header(key) },
+      params: { path: { ...at(uploadId), fact_id: factId }, query: { expected_hash: expectedHash }, header: header(key) },
     }),
   )
 
@@ -107,49 +109,49 @@ export const createRule = (uploadId: string, body: RuleInput, key: string) =>
     policiesClient.POST('/api/policy-uploads/{upload_id}/rules', { body, params: { path: at(uploadId), header: header(key) } }),
   )
 
-export const updateRule = (uploadId: string, ruleId: string, body: RuleInput, key: string) =>
+export const updateRule = (uploadId: string, ruleId: string, body: RuleInput, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.PUT('/api/policy-uploads/{upload_id}/rules/{rule_id}', {
-      body,
+      body: { ...body, expected_hash: expectedHash },
       params: { path: { ...at(uploadId), rule_id: ruleId }, header: header(key) },
     }),
   )
 
-export const deleteRule = (uploadId: string, ruleId: string, key: string) =>
+export const deleteRule = (uploadId: string, ruleId: string, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.DELETE('/api/policy-uploads/{upload_id}/rules/{rule_id}', {
-      params: { path: { ...at(uploadId), rule_id: ruleId }, header: header(key) },
+      params: { path: { ...at(uploadId), rule_id: ruleId }, query: { expected_hash: expectedHash }, header: header(key) },
     }),
   )
 
 export type QuestionView = components['schemas']['QuestionOut']
 export type QuestionInput = components['schemas']['QuestionIn']
-export type QuestionEdit = components['schemas']['QuestionEditIn']
+export type QuestionEdit = Omit<components['schemas']['QuestionEditIn'], 'expected_hash'>
 
 export const createQuestion = (uploadId: string, body: QuestionInput, key: string) =>
   settle<RuleSet>(
     policiesClient.POST('/api/policy-uploads/{upload_id}/questions', { body, params: { path: at(uploadId), header: header(key) } }),
   )
 
-export const updateQuestion = (uploadId: string, questionId: string, body: QuestionEdit, key: string) =>
+export const updateQuestion = (uploadId: string, questionId: string, body: QuestionEdit, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.PUT('/api/policy-uploads/{upload_id}/questions/{question_id}', {
-      body,
+      body: { ...body, expected_hash: expectedHash },
       params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
     }),
   )
 
-export const deleteQuestion = (uploadId: string, questionId: string, key: string) =>
+export const deleteQuestion = (uploadId: string, questionId: string, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.DELETE('/api/policy-uploads/{upload_id}/questions/{question_id}', {
-      params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
+      params: { path: { ...at(uploadId), question_id: questionId }, query: { expected_hash: expectedHash }, header: header(key) },
     }),
   )
 
-export const moveQuestion = (uploadId: string, questionId: string, direction: 'up' | 'down', key: string) =>
+export const moveQuestion = (uploadId: string, questionId: string, direction: 'up' | 'down', expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.POST('/api/policy-uploads/{upload_id}/questions/{question_id}/move', {
-      body: { direction },
+      body: { direction, expected_hash: expectedHash },
       params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
     }),
   )

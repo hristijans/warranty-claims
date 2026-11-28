@@ -16,7 +16,7 @@ const source = {
   },
 }
 const VOLT = {
-  id: 'f1', name: 'Voltage', type: 'number', unit: 'V', options: [], used_by: 0, asked: false,
+  id: 'f1', name: 'Voltage', type: 'number', unit: 'V', options: [], used_by: 0, asked: false, content_hash: 'f'.repeat(64),
   valid_range: { lower: '0', upper: '15', lower_closed: true, upper_closed: true },
 }
 const SEAL = { id: 'f2', name: 'Seal intact', type: 'boolean', unit: null, valid_range: null, options: [], used_by: 0, asked: true }
@@ -37,7 +37,7 @@ async function open(handlers: Record<string, Handler>) {
   const calls = stubApi({
     'GET /api/auth/me': () => json(200, { username: 'u', role: 'admin' }),
     'GET /api/policy-uploads/1/source': () => json(200, source),
-    'GET /api/policy-uploads/1/range-findings': () => json(200, { ok: true, result: { upload_id: '1', findings: [] } }),
+    'GET /api/policy-uploads/1/range-findings': () => json(200, { ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [] } }),
     ...handlers,
   })
   const host = document.createElement('div')
@@ -217,7 +217,8 @@ describe('Rule set editor', () => {
     expect(wrapper.text()).toContain('Claims will no longer be checked against it.')
     expect(wrapper.text()).toContain('All of: Voltage is at least 12')
     await confirm(wrapper)
-    expect(calls.some((c) => c.method === 'DELETE')).toBe(true)
+    const del = calls.find((c) => c.method === 'DELETE')!
+    expect(new URL(del.url).searchParams.get('expected_hash')).toBe(RULE.content_hash)
     expect(editor(wrapper).text()).toContain('No rules yet.')
   })
 
@@ -258,6 +259,7 @@ describe('Rule set editor', () => {
     const sent = await put.clone().json()
     expect(sent.priority).toBe(5)
     expect(sent.clause_id).toBe('11')
+    expect(sent.expected_hash).toBe(RULE.content_hash)
     expect(editor(wrapper).get('tbody tr').text()).toContain('5')
   })
 
@@ -438,7 +440,7 @@ describe('Rule set editor', () => {
       await rows()[1]!.findAll('button').find((b) => b.text() === 'Delete')!.trigger('click')
       await flushPromises()
       await confirm(wrapper)
-      expect(wrapper.text()).toContain('In use by 1 questions. Archive or reassign first.')
+      expect(wrapper.text()).toContain('In use by 1 question. Archive or reassign first.')
     })
   })
 
@@ -454,7 +456,7 @@ describe('Rule set editor', () => {
     })
 
     it('shows the count in the header and a chip that opens the finding', async () => {
-      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [FINDING] } })))
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [FINDING], not_fully_analyzed: [] } })))
       const section = wrapper.get('[aria-label="Rules"]')
       expect(section.text()).toContain('1 range finding')
       const chips = section.findAll('.chip')
@@ -471,7 +473,7 @@ describe('Rule set editor', () => {
         { ...FINDING, finding_id: 'o1', kind: 'overlap', interval: { lower: '7', upper: '7', lower_closed: true, upper_closed: true } },
         { ...FINDING, finding_id: 'o2', kind: 'overlap', interval: { lower: '9', upper: null, lower_closed: true, upper_closed: false } },
       ]
-      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: overlap } })))
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: overlap, not_fully_analyzed: [] } })))
       const section = wrapper.get('[aria-label="Rules"]')
       expect(section.text()).toContain('2 range findings')
       const chips = section.findAll('.chip')
@@ -490,7 +492,7 @@ describe('Rule set editor', () => {
       const { wrapper } = await open({
         ...withFindings(() => {
           calls++
-          return json(200, { ok: true, result: { upload_id: '1', findings: calls === 1 ? [FINDING] : [] } })
+          return json(200, { ok: true, result: { upload_id: '1', findings: calls === 1 ? [FINDING] : [], not_fully_analyzed: [] } })
         }),
         'DELETE /api/policy-uploads/1/rules/r1': () => json(200, ruleSet({ facts: [VOLT], rules: [{ ...RULE, id: 'r2' }] })),
       })
@@ -505,14 +507,14 @@ describe('Rule set editor', () => {
     })
 
     it('shows nothing about findings when there are none', async () => {
-      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [] } })))
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [] } })))
       expect(wrapper.get('[aria-label="Rules"]').text()).not.toMatch(/range finding|Range findings/)
     })
 
     it('keeps the table usable, warns, and retries when the check fails; never says no findings', async () => {
       let n = 0
       const { wrapper } = await open(
-        withFindings(() => (n++ === 0 ? err(500, 'Internal', 'boom') : json(200, { ok: true, result: { upload_id: '1', findings: [FINDING] } }))),
+        withFindings(() => (n++ === 0 ? err(500, 'Internal', 'boom') : json(200, { ok: true, result: { upload_id: '1', findings: [FINDING], not_fully_analyzed: [] } }))),
       )
       const section = wrapper.get('[aria-label="Rules"]')
       expect(section.text()).toContain('Range findings could not be checked.')
@@ -522,4 +524,67 @@ describe('Rule set editor', () => {
       expect(section.text()).toContain('1 range finding')
     })
   })
+  describe('stale edits', () => {
+    const STALE = () => err(409, 'StaleBase', 'This was changed by someone else. Reload to see the latest version.')
+    const newer = { ...RULE, priority: 9, content_hash: 'n'.repeat(64) }
+
+    it('refuses a stale rule save, says nothing was saved, and shows the latest list', async () => {
+      let loads = 0
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [loads++ === 0 ? RULE : newer] })),
+        'PUT /api/policy-uploads/1/rules/r1': STALE,
+      })
+      await wrapper.get('button[aria-label="Edit rule r1"]').trigger('click')
+      await type(wrapper, 'Priority', '5')
+      await wrapper.get('form[novalidate]:last-of-type').trigger('submit')
+      await flushPromises()
+      const e = editor(wrapper)
+      expect(e.text()).toContain('This was changed by someone else.')
+      expect(e.text()).toContain('Your change was not saved')
+      expect(e.find('form[novalidate]').exists()).toBe(false)
+      expect(e.get('tbody tr').text()).toContain('9')
+    })
+
+    it('refuses a stale delete and a stale fact edit the same way', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [RULE] })),
+        'DELETE /api/policy-uploads/1/rules/r1': STALE,
+      })
+      await wrapper.get('button[aria-label="Delete rule r1"]').trigger('click')
+      await flushPromises()
+      await confirm(wrapper)
+      expect(editor(wrapper).text()).toContain('Your change was not saved')
+      expect(wrapper.findAll('[role=dialog]')).toHaveLength(0)
+    })
+
+    it('refuses a stale question move with the same notice', async () => {
+      const q = {
+        id: 'q1', text: 'What is the voltage?', order: 1, fact_id: 'f1', fact_name: 'Voltage', answer_type: 'numeric', unit: 'V',
+        valid_range: VOLT.valid_range, options: [], trigger: null, trigger_summary: null, content_hash: 'q'.repeat(64),
+        source_clause: { document_id: '5', char_start: 0, char_end: 17 }, clause: { id: '11', label: 'C1' },
+      }
+      const q2 = { ...q, id: 'q2', order: 2, text: 'Seal intact?', fact_id: 'f2', fact_name: 'Seal intact', answer_type: 'yes_no', unit: null, valid_range: null }
+      const { wrapper, calls } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL], questions: [q, q2] })),
+        'POST /api/policy-uploads/1/questions/q2/move': STALE,
+      })
+      await click(wrapper, 'Questions')
+      const rows = wrapper.findAll('[aria-label="Questions"] tbody tr')
+      await rows[1]!.findAll('button').find((b) => b.text() === 'Up')!.trigger('click')
+      await flushPromises()
+      const post = calls.find((c) => c.url.endsWith('/move'))!
+      expect((await post.clone().json()).expected_hash).toBe('q'.repeat(64))
+      expect(editor(wrapper).text()).toContain('Your change was not saved')
+    })
+  })
+
+  it('says which facts were not fully analysed, instead of implying a clean result', async () => {
+    const { wrapper } = await open({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [RULE] })),
+      'GET /api/policy-uploads/1/range-findings': () =>
+        json(200, { ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [{ fact_id: 'f1', fact_name: 'Voltage' }] } }),
+    })
+    expect(wrapper.get('[aria-label="Rules"]').text()).toContain('Range findings may be incomplete for Voltage')
+  })
+
 })

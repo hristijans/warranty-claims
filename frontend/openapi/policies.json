@@ -497,7 +497,7 @@
     },
     "/api/policy-uploads/{upload_id}/range-findings": {
       "get": {
-        "operationId": "policies_rules_api_get_range_findings",
+        "operationId": "policies_read_api_get_range_findings",
         "summary": "Get Range Findings",
         "parameters": [
           {
@@ -547,7 +547,7 @@
     },
     "/api/policy-uploads/{upload_id}/rule-set": {
       "get": {
-        "operationId": "policies_rules_api_get_rule_set",
+        "operationId": "policies_read_api_get_rule_set",
         "summary": "Get Rule Set",
         "parameters": [
           {
@@ -596,7 +596,7 @@
     },
     "/api/policy-uploads/{upload_id}/facts": {
       "post": {
-        "operationId": "policies_rules_api_create_fact",
+        "operationId": "policies_facts_api_create_fact",
         "summary": "Create Fact",
         "parameters": [
           {
@@ -681,7 +681,7 @@
     },
     "/api/policy-uploads/{upload_id}/facts/{fact_id}": {
       "put": {
-        "operationId": "policies_rules_api_update_fact",
+        "operationId": "policies_facts_api_update_fact",
         "summary": "Update Fact",
         "parameters": [
           {
@@ -765,7 +765,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FactIn"
+                "$ref": "#/components/schemas/FactEditIn"
               }
             }
           },
@@ -773,7 +773,7 @@
         }
       },
       "delete": {
-        "operationId": "policies_rules_api_delete_fact",
+        "operationId": "policies_facts_api_delete_fact",
         "summary": "Delete Fact",
         "parameters": [
           {
@@ -790,6 +790,15 @@
             "name": "fact_id",
             "schema": {
               "title": "Fact Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "expected_hash",
+            "schema": {
+              "title": "Expected Hash",
               "type": "string"
             },
             "required": true
@@ -1026,7 +1035,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RuleIn"
+                "$ref": "#/components/schemas/RuleEditIn"
               }
             }
           },
@@ -1051,6 +1060,15 @@
             "name": "rule_id",
             "schema": {
               "title": "Rule Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "expected_hash",
+            "schema": {
+              "title": "Expected Hash",
               "type": "string"
             },
             "required": true
@@ -1118,7 +1136,7 @@
     },
     "/api/policy-uploads/{upload_id}/questions": {
       "post": {
-        "operationId": "policies_rules_api_create_question",
+        "operationId": "policies_questions_api_create_question",
         "summary": "Create Question",
         "parameters": [
           {
@@ -1203,7 +1221,7 @@
     },
     "/api/policy-uploads/{upload_id}/questions/{question_id}": {
       "put": {
-        "operationId": "policies_rules_api_update_question",
+        "operationId": "policies_questions_api_update_question",
         "summary": "Update Question",
         "parameters": [
           {
@@ -1295,7 +1313,7 @@
         }
       },
       "delete": {
-        "operationId": "policies_rules_api_delete_question",
+        "operationId": "policies_questions_api_delete_question",
         "summary": "Delete Question",
         "parameters": [
           {
@@ -1312,6 +1330,15 @@
             "name": "question_id",
             "schema": {
               "title": "Question Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "expected_hash",
+            "schema": {
+              "title": "Expected Hash",
               "type": "string"
             },
             "required": true
@@ -1379,7 +1406,7 @@
     },
     "/api/policy-uploads/{upload_id}/questions/{question_id}/move": {
       "post": {
-        "operationId": "policies_rules_api_move_question",
+        "operationId": "policies_questions_api_move_question",
         "summary": "Move Question",
         "parameters": [
           {
@@ -2044,11 +2071,19 @@
             },
             "title": "Findings",
             "type": "array"
+          },
+          "not_fully_analyzed": {
+            "items": {
+              "$ref": "#/components/schemas/PartialFact"
+            },
+            "title": "Not Fully Analyzed",
+            "type": "array"
           }
         },
         "required": [
           "upload_id",
-          "findings"
+          "findings",
+          "not_fully_analyzed"
         ],
         "title": "FindingsOut",
         "type": "object"
@@ -2095,6 +2130,24 @@
           "upper_closed"
         ],
         "title": "Interval",
+        "type": "object"
+      },
+      "PartialFact": {
+        "properties": {
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "fact_name": {
+            "title": "Fact Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "fact_name"
+        ],
+        "title": "PartialFact",
         "type": "object"
       },
       "And": {
@@ -2323,6 +2376,10 @@
           "asked": {
             "title": "Asked",
             "type": "boolean"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
           }
         },
         "required": [
@@ -2333,7 +2390,8 @@
           "valid_range",
           "options",
           "used_by",
-          "asked"
+          "asked",
+          "content_hash"
         ],
         "title": "FactOut",
         "type": "object"
@@ -2978,6 +3036,57 @@
         "title": "FactIn",
         "type": "object"
       },
+      "FactEditIn": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FactType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "valid_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "expected_hash": {
+            "title": "Expected Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "expected_hash"
+        ],
+        "title": "FactEditIn",
+        "type": "object"
+      },
       "RuleIn": {
         "properties": {
           "condition": {
@@ -3039,6 +3148,74 @@
           "clause_id"
         ],
         "title": "RuleIn",
+        "type": "object"
+      },
+      "RuleEditIn": {
+        "properties": {
+          "condition": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/components/schemas/And",
+                "cmp": "#/components/schemas/Comparison",
+                "includes": "#/components/schemas/Includes",
+                "not": "#/components/schemas/Not",
+                "one_of": "#/components/schemas/OneOf",
+                "or": "#/components/schemas/Or",
+                "range": "#/components/schemas/InRange"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "$ref": "#/components/schemas/InRange"
+              },
+              {
+                "$ref": "#/components/schemas/OneOf"
+              },
+              {
+                "$ref": "#/components/schemas/Includes"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              }
+            ],
+            "title": "Condition"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "priority": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "clause_id": {
+            "title": "Clause Id",
+            "type": "string"
+          },
+          "expected_hash": {
+            "title": "Expected Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "condition",
+          "outcome",
+          "clause_id",
+          "expected_hash"
+        ],
+        "title": "RuleEditIn",
         "type": "object"
       },
       "QuestionIn": {
@@ -3163,11 +3340,16 @@
           "clause_id": {
             "title": "Clause Id",
             "type": "string"
+          },
+          "expected_hash": {
+            "title": "Expected Hash",
+            "type": "string"
           }
         },
         "required": [
           "text",
-          "clause_id"
+          "clause_id",
+          "expected_hash"
         ],
         "title": "QuestionEditIn",
         "type": "object"
@@ -3181,10 +3363,15 @@
             ],
             "title": "Direction",
             "type": "string"
+          },
+          "expected_hash": {
+            "title": "Expected Hash",
+            "type": "string"
           }
         },
         "required": [
-          "direction"
+          "direction",
+          "expected_hash"
         ],
         "title": "MoveIn",
         "type": "object"

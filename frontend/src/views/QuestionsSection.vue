@@ -22,11 +22,12 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 import ConditionBuilder from './ConditionBuilder.vue'
+import { fieldErrors, isStale, useAttempt } from './editorSave'
 import QuestionPreview from './QuestionPreview.vue'
 import { clauseLabel, fromCondition, newTerm, toCondition, conditionFacts, type Group, type TermDraft } from './ruleDraft'
 
 const props = defineProps<{ uploadId: string; facts: FactView[]; questions: QuestionView[]; clauses: Clause[]; editable: boolean }>()
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; stale: [message: string] }>()
 
 const MAX_TEXT = 300
 const ANSWER_LABEL: Record<string, string> = {
@@ -53,6 +54,7 @@ const askable = computed(() => props.facts.filter((f) => !askedIds.value.has(f.i
 
 const open = ref(false)
 const editingId = ref<string | null>(null)
+let editingHash = ''
 const text = ref('')
 const factId = ref<string>()
 const clauseId = ref<string>()
@@ -63,7 +65,7 @@ const saving = ref(false)
 const errors = ref<Record<string, string>>({})
 const saveError = ref<string>()
 const notice = ref<string>()
-let attempt: { sig: string; key: string } | null = null
+const attempt = useAttempt()
 
 const fact = computed(() => props.facts.find((f) => f.id === factId.value))
 const answerType = computed(() => (fact.value ? ANSWER_OF[fact.value.type] : ''))
@@ -76,7 +78,7 @@ function reset() {
   errors.value = {}
   saveError.value = undefined
   notice.value = undefined
-  attempt = null
+  attempt.clear()
 }
 function startCreate() {
   notice.value = undefined
@@ -92,6 +94,7 @@ function startCreate() {
 }
 function startEdit(q: QuestionView) {
   editingId.value = q.id
+  editingHash = q.content_hash
   text.value = q.text
   factId.value = q.fact_id
   clauseId.value = q.clause?.id
@@ -127,31 +130,28 @@ async function save() {
   const edit = { text: text.value, trigger, clause_id: clauseId.value ?? '' }
   const id = editingId.value
   const sig = JSON.stringify([id, factId.value, edit])
-  if (!attempt || attempt.sig !== sig) attempt = { sig, key: newIdempotencyKey() }
+  const key = attempt.keyFor(sig)
   saving.value = true
   errors.value = {}
   saveError.value = undefined
   const res =
     id === null
-      ? await createQuestion(props.uploadId, { ...edit, fact_id: factId.value ?? '' }, attempt.key)
-      : await updateQuestion(props.uploadId, id, edit, attempt.key)
+      ? await createQuestion(props.uploadId, { ...edit, fact_id: factId.value ?? '' }, key)
+      : await updateQuestion(props.uploadId, id, edit, editingHash, key)
   saving.value = false
   if (res.ok) {
-    attempt = null
+    attempt.clear()
     open.value = false
     emit('updated', res.result)
     return
   }
-  if (res.error.code === 'Validation') {
-    attempt = null
-    const d = res.error.details
-    const next: Record<string, string> = {}
-    for (const f of ['text', 'fact_id', 'clause_id', 'trigger']) {
-      const hit = Array.isArray(d) ? d.find((e) => e.field === f || e.field?.startsWith(`${f}.`)) : undefined
-      if (hit) next[f] = hit.message
-    }
-    const cond = Array.isArray(d) ? d.find((e) => e.field?.startsWith('trigger')) : undefined
-    if (cond) next.trigger = cond.message
+  if (isStale(res.error)) {
+    attempt.clear()
+    open.value = false
+    emit('stale', res.error.message)
+  } else if (res.error.code === 'Validation') {
+    attempt.clear()
+    const next = fieldErrors(res.error, ['text', 'fact_id', 'clause_id', 'trigger'])
     errors.value = next
     if (!Object.keys(next).length) saveError.value = res.error.message
   } else saveError.value = res.error.message
@@ -162,9 +162,10 @@ async function move(q: QuestionView, direction: 'up' | 'down') {
   if (moving.value) return
   moving.value = true
   notice.value = undefined
-  const res = await moveQuestion(props.uploadId, q.id, direction, newIdempotencyKey())
+  const res = await moveQuestion(props.uploadId, q.id, direction, q.content_hash, newIdempotencyKey())
   moving.value = false
   if (res.ok) emit('updated', res.result)
+  else if (isStale(res.error)) emit('stale', res.error.message)
   else notice.value = res.error.message
 }
 
@@ -178,15 +179,20 @@ function askDelete(q: QuestionView) {
 async function confirmDelete() {
   const q = target.value
   if (!q) return
-  const res = await deleteQuestion(props.uploadId, q.id, deleteKey)
+  const res = await deleteQuestion(props.uploadId, q.id, q.content_hash, deleteKey)
   if (res.ok) {
     target.value = null
     emit('updated', res.result)
     return
   }
+  if (isStale(res.error)) {
+    target.value = null
+    emit('stale', res.error.message)
+    return
+  }
   const used = inUse(res.error)
   if (used) {
-    notice.value = `In use by ${used.count} questions. Archive or reassign first.`
+    notice.value = `In use by ${used.count} ${used.count === 1 ? 'question' : 'questions'}. Archive or reassign first.`
     target.value = null
     return
   }
