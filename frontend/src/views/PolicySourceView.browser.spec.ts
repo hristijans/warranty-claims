@@ -31,7 +31,7 @@ describe('PolicySourceView in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         if (new URL(req.url).pathname.endsWith('/rule-set')) {
-          const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [] }
+          const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [] }
           return new Response(JSON.stringify({ ok: true, result: rs }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         if (req.method === 'POST') body = await req.json()

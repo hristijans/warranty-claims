@@ -5,6 +5,7 @@ import { getRuleSet, type Clause, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 
 import FactsSection from './FactsSection.vue'
+import QuestionsSection from './QuestionsSection.vue'
 import RulesSection from './RulesSection.vue'
 
 const props = defineProps<{ uploadId: string; clauses: Clause[] }>()
@@ -53,7 +54,17 @@ function updated(next: RuleSet) {
           @open-clause="emit('open-clause', $event)"
         />
       </div>
-      <p v-show="tab === 'questions'" class="muted" role="tabpanel">Questions are written here.</p>
+      <div v-show="tab === 'questions'" role="tabpanel">
+        <QuestionsSection
+          :upload-id="uploadId"
+          :facts="ruleSet.facts"
+          :questions="ruleSet.questions"
+          :clauses="clauses"
+          :editable="ruleSet.editable"
+          @updated="updated"
+          @open-clause="emit('open-clause', $event)"
+        />
+      </div>
     </template>
   </div>
 </template>

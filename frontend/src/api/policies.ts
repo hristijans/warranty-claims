@@ -116,4 +116,36 @@ export const deleteRule = (uploadId: string, ruleId: string, key: string) =>
     }),
   )
 
+export type QuestionView = components['schemas']['QuestionOut']
+export type QuestionInput = components['schemas']['QuestionIn']
+export type QuestionEdit = components['schemas']['QuestionEditIn']
+
+export const createQuestion = (uploadId: string, body: QuestionInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/questions', { body, params: { path: at(uploadId), header: header(key) } }),
+  )
+
+export const updateQuestion = (uploadId: string, questionId: string, body: QuestionEdit, key: string) =>
+  settle<RuleSet>(
+    policiesClient.PUT('/api/policy-uploads/{upload_id}/questions/{question_id}', {
+      body,
+      params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
+    }),
+  )
+
+export const deleteQuestion = (uploadId: string, questionId: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.DELETE('/api/policy-uploads/{upload_id}/questions/{question_id}', {
+      params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
+    }),
+  )
+
+export const moveQuestion = (uploadId: string, questionId: string, direction: 'up' | 'down', key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/questions/{question_id}/move', {
+      body: { direction },
+      params: { path: { ...at(uploadId), question_id: questionId }, header: header(key) },
+    }),
+  )
+
 export { inUse } from './brands'

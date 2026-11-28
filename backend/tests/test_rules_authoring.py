@@ -446,3 +446,198 @@ def test_unit_change_is_blocked_in_use_but_rename_with_wide_term_is_allowed(ctx:
 
     assert put({**NUMBER, "unit": "mV"}).status_code == 409
     assert put({**NUMBER, "name": "Pack voltage"}).status_code == 200
+
+
+# ---- Story 2.6: questions -------------------------------------------------------------------
+
+
+def _q(
+    ctx: Ctx, fact_id: str, text: str = "What is the voltage?", trigger: Any = None, clause: int = 0
+) -> Any:
+    body = {
+        "text": text,
+        "fact_id": fact_id,
+        "trigger": trigger,
+        "clause_id": ctx.clauses[clause]["id"],
+    }
+    return _send(ctx.client, "post", f"{ctx.base}/questions", body, ctx.key())
+
+
+def _cmp_bool(fact_id: str, value: bool = True) -> dict[str, Any]:
+    return group(
+        {
+            "kind": "cmp",
+            "fact_id": fact_id,
+            "op": "eq",
+            "value": {"type": "boolean", "value": value},
+        }
+    )
+
+
+def test_question_create_appends_order_derives_answer_type_and_audits(ctx: Ctx) -> None:
+    v, s = ctx.fact_id(NUMBER), ctx.fact_id(BOOL)
+    first = _q(ctx, v, clause=1)
+    assert first.status_code == 200, first.content
+    second = _q(ctx, s, "Is the seal intact?", trigger=group(rng(v, "12", "13")))
+    questions = second.json()["result"]["questions"]
+    assert [q["order"] for q in questions] == [1, 2]
+    assert [q["answer_type"] for q in questions] == ["numeric", "yes_no"]
+    assert questions[0]["unit"] == "V" and questions[0]["valid_range"]["upper"] == "15"
+    assert questions[0]["clause"]["label"] == ctx.clauses[1]["label"]
+    assert questions[1]["trigger_summary"] == "All of: Voltage is at least 12 and below 13 V"
+    facts = second.json()["result"]["facts"]
+    assert all(f["asked"] for f in facts)
+    entry = AuditEntry.objects.filter(command="question.create").first()
+    assert entry is not None and entry.after["content_hash"] == questions[0]["content_hash"]
+    version = PolicyVersion.objects.get(upload=ctx.upload)
+    validate_rule_set(RuleSet.model_validate(version.rule_set))
+    shown = _source(ctx.client, ctx.upload).json()["result"]["clauses"][1]
+    assert shown["linked"][0]["kind"] == "question"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "empty",
+        "too_long",
+        "no_clause",
+        "no_fact",
+        "own_fact",
+        "cycle",
+        "trigger_unknown",
+        "trigger_text",
+        "duplicate_fact",
+    ],
+)
+def test_question_failures_save_nothing(ctx: Ctx, case: str) -> None:
+    a, b = ctx.fact_id(BOOL), ctx.fact_id({"name": "Dented", "type": "boolean"})
+    text = ctx.fact_id({"name": "Notes", "type": "text"})
+    body = {"text": "Q?", "fact_id": a, "trigger": None, "clause_id": ctx.clauses[0]["id"]}
+    if case == "empty":
+        body["text"] = "   "
+    elif case == "too_long":
+        body["text"] = "x" * 301
+    elif case == "no_clause":
+        body["clause_id"] = "99999"
+    elif case == "no_fact":
+        body["fact_id"] = "f-nope"
+    elif case == "own_fact":
+        body["trigger"] = _cmp_bool(a)
+    elif case == "trigger_unknown":
+        body["trigger"] = _cmp_bool("f-nope")
+    elif case == "trigger_text":
+        body["trigger"] = group(
+            {"kind": "cmp", "fact_id": text, "op": "eq", "value": {"type": "text", "value": "x"}}
+        )
+    elif case == "duplicate_fact":
+        assert _q(ctx, a).status_code == 200
+    elif case == "cycle":
+        assert _q(ctx, a, trigger=_cmp_bool(b)).status_code == 200
+        body.update(fact_id=b, trigger=_cmp_bool(a))
+    before = AuditEntry.objects.filter(command="question.create").count()
+    response = _send(ctx.client, "post", f"{ctx.base}/questions", body, ctx.key())
+    assert response.status_code == 422, (case, response.content)
+    assert AuditEntry.objects.filter(command="question.create").count() == before
+    message = response.json()["error"]["message"]
+    expected = {
+        "cycle": "cycle",
+        "own_fact": "own fact",
+        "trigger_unknown": "fact that exists",
+        "duplicate_fact": "already asks",
+    }
+    if case in expected:
+        assert expected[case] in message, message
+
+
+def test_question_update_keeps_fact_and_order_and_changes_hash(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    first = _q(ctx, v).json()["result"]["questions"][0]
+    body = {
+        "text": "Voltage now?",
+        "trigger": None,
+        "clause_id": ctx.clauses[1]["id"],
+        "fact_id": "ignored",
+    }
+    response = _send(ctx.client, "put", f"{ctx.base}/questions/{first['id']}", body, ctx.key())
+    changed = response.json()["result"]["questions"][0]
+    assert changed["fact_id"] == v and changed["order"] == 1 and changed["text"] == "Voltage now?"
+    assert changed["content_hash"] != first["content_hash"]
+    entry = AuditEntry.objects.get(command="question.update")
+    assert entry.before["text"] == "What is the voltage?" and entry.after["text"] == "Voltage now?"
+
+
+def test_move_swaps_orders_in_one_audited_command(ctx: Ctx) -> None:
+    a, b, c = (ctx.fact_id({"name": n, "type": "boolean"}) for n in "ABC")
+    for fid, text in ((a, "QA"), (b, "QB"), (c, "QC")):
+        _q(ctx, fid, text)
+    ids = {
+        q["text"]: q["id"]
+        for q in ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["questions"]
+    }
+    moved = _send(
+        ctx.client, "post", f"{ctx.base}/questions/{ids['QC']}/move", {"direction": "up"}, ctx.key()
+    )
+    questions = moved.json()["result"]["questions"]
+    assert [q["text"] for q in questions] == ["QA", "QC", "QB"]
+    assert len({q["order"] for q in questions}) == 3
+    assert AuditEntry.objects.filter(command="question.move").count() == 1
+    top = _send(
+        ctx.client, "post", f"{ctx.base}/questions/{ids['QA']}/move", {"direction": "up"}, ctx.key()
+    )
+    assert top.status_code == 422
+    bottom = _send(
+        ctx.client,
+        "post",
+        f"{ctx.base}/questions/{ids['QB']}/move",
+        {"direction": "down"},
+        ctx.key(),
+    )
+    assert bottom.status_code == 422
+
+
+def test_deleting_a_question_other_triggers_depend_on_is_in_use(ctx: Ctx) -> None:
+    a, b = ctx.fact_id(BOOL), ctx.fact_id({"name": "Dented", "type": "boolean"})
+    first = _q(ctx, a, "QA").json()["result"]["questions"][0]
+    _q(ctx, b, "QB", trigger=_cmp_bool(a))
+    blocked = _send(ctx.client, "delete", f"{ctx.base}/questions/{first['id']}", None, ctx.key())
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["details"] == {"count": 1, "things": "questions"}
+    # the fact stays protected while a question asks it
+    assert _send(ctx.client, "delete", f"{ctx.base}/facts/{a}", None, ctx.key()).status_code == 409
+    second = ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["questions"][1]
+    assert (
+        _send(
+            ctx.client, "delete", f"{ctx.base}/questions/{second['id']}", None, ctx.key()
+        ).status_code
+        == 200
+    )
+    assert (
+        _send(
+            ctx.client, "delete", f"{ctx.base}/questions/{first['id']}", None, ctx.key()
+        ).status_code
+        == 200
+    )
+    assert AuditEntry.objects.filter(command="question.delete").count() == 2
+
+
+def test_question_replay_and_auth(ctx: Ctx, technician: Client) -> None:
+    a = ctx.fact_id(BOOL)
+    body = {"text": "Seal?", "fact_id": a, "trigger": None, "clause_id": ctx.clauses[0]["id"]}
+    one = _send(ctx.client, "post", f"{ctx.base}/questions", body, "qk")
+    two = _send(ctx.client, "post", f"{ctx.base}/questions", body, "qk")
+    assert one.json() == two.json()
+    assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["questions"]) == 1
+    assert AuditEntry.objects.filter(command="question.create").count() == 1
+    qid = one.json()["result"]["questions"][0]["id"]
+    calls = [
+        ("post", "questions", body),
+        ("put", f"questions/{qid}", {"text": "x", "clause_id": "1"}),
+        ("delete", f"questions/{qid}", None),
+        ("post", f"questions/{qid}/move", {"direction": "up"}),
+    ]
+    for client, status in ((technician, 403), (Client(), 401)):
+        for method, path, payload in calls:
+            assert (
+                _send(client, method, f"{ctx.base}/{path}", payload, "z").status_code == status
+            ), path
+    assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["questions"]) == 1

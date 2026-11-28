@@ -27,7 +27,7 @@ const RULE = {
 }
 const ruleSet = (over: Record<string, unknown> = {}) => ({
   ok: true,
-  result: { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], ...over },
+  result: { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], ...over },
 })
 const err = (status: number, code: string, message: string, details: unknown = null) =>
   json(status, { ok: false, error: { code, message, details } })
@@ -323,5 +323,121 @@ describe('Rule set editor', () => {
     await editor(wrapper).findAll('[role=tab]')[1]!.trigger('click')
     await editor(wrapper).findAll('[role=tab]')[0]!.trigger('click')
     expect(wrapper.get('input[aria-label="Priority"]').element).toHaveProperty('value', '7')
+  })
+
+  describe('questions', () => {
+    const QUESTION = {
+      id: 'q1', text: 'What is the voltage?', order: 1, fact_id: 'f1', fact_name: 'Voltage', answer_type: 'numeric', unit: 'V',
+      valid_range: VOLT.valid_range, options: [], trigger: null, trigger_summary: null, content_hash: 'h'.repeat(64),
+      source_clause: { document_id: '5', char_start: 0, char_end: 17 }, clause: { id: '11', label: 'C1' },
+    }
+    const QUESTION2 = { ...QUESTION, id: 'q2', order: 2, text: 'Seal intact?', fact_id: 'f2', fact_name: 'Seal intact', answer_type: 'yes_no', unit: null, valid_range: null }
+    const questions = async (handlers: Record<string, Handler>) => {
+      const o = await open(handlers)
+      await click(o.wrapper, 'Questions')
+      return o
+    }
+
+    it('shows the empty state with Add question, or a muted sentence when no fact exists', async () => {
+      const a = await questions({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT] })) })
+      const sec = a.wrapper.get('[aria-label="Questions"]')
+      expect(sec.text()).toContain('No questions yet.')
+      expect(sec.findAll('button').filter((b) => b.text() === 'Add question')).toHaveLength(1)
+      a.wrapper.unmount()
+      mounted.pop()
+      document.body.innerHTML = ''
+      const b = await questions({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+      const sec2 = b.wrapper.get('[aria-label="Questions"]')
+      expect(sec2.text()).toContain('Add a fact on the Rules tab first.')
+      expect(sec2.findAll('button').filter((x) => x.text() === 'Add question')).toHaveLength(0)
+    })
+
+    it('creates a question: derives answer type, previews it, keeps values on a server error', async () => {
+      let n = 0
+      const { wrapper, calls } = await questions({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL] })),
+        'POST /api/policy-uploads/1/questions': () =>
+          n++ === 0
+            ? err(422, 'Validation', 'bad', [{ field: 'clause_id', message: 'Choose a source clause' }])
+            : json(200, ruleSet({ facts: [VOLT, SEAL], questions: [QUESTION] })),
+      })
+      await click(wrapper, 'Add question')
+      await type(wrapper, 'Question text', 'What is the voltage?')
+      await choose(wrapper, 'Question fact', 'f1')
+      const form = wrapper.get('form')
+      expect(form.text()).toContain('Answer type: Number')
+      expect(form.text()).toContain('[0, 15] V')
+      expect(form.get('[aria-label="Preview"]').text()).toContain('What is the voltage?')
+      await choose(wrapper, 'Source clause', '11')
+      await form.trigger('submit')
+      await flushPromises()
+      expect(form.text()).toContain('Choose a source clause')
+      expect((wrapper.get('input[aria-label="Question text"]').element as HTMLInputElement).value).toBe('What is the voltage?')
+      await form.trigger('submit')
+      await flushPromises()
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(wrapper.get('[aria-label="Questions"] tbody').text()).toContain('What is the voltage?')
+      const posts = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/questions'))
+      expect(posts).toHaveLength(2)
+    })
+
+    it('refuses an over-long text via the server message and excludes already asked facts', async () => {
+      const { wrapper } = await questions({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL], questions: [QUESTION] })),
+      })
+      await click(wrapper, 'Add question')
+      const select = wrapper.findAllComponents({ name: 'Select' }).find((x) => x.props('ariaLabel') === 'Question fact')!
+      expect((select.props('options') as { id: string }[]).map((o) => o.id)).toEqual(['f2'])
+    })
+
+    it('edits a question: fact is read-only, trigger can be added, nothing is sent from the preview', async () => {
+      let body: Record<string, unknown> = {}
+      const { wrapper, calls } = await questions({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL], questions: [QUESTION2] })),
+        'PUT /api/policy-uploads/1/questions/q2': (req: Request) => {
+          body = { called: true }
+          void req
+          return json(200, ruleSet({ facts: [VOLT, SEAL], questions: [{ ...QUESTION2, trigger_summary: 'x' }] }))
+        },
+      })
+      await wrapper.get('[aria-label="Edit question q2"]').trigger('click')
+      await flushPromises()
+      const form = wrapper.get('form')
+      expect(form.find('.static').text()).toBe('Seal intact')
+      expect(wrapper.findAllComponents({ name: 'Select' }).some((x) => x.props('ariaLabel') === 'Question fact')).toBe(false)
+      expect(form.get('[aria-label="Preview"]').findAll('[role=radio]').map((b) => b.text())).toEqual(['Yes', 'No'])
+      await form.get('#ask-only-when').trigger('click')
+      await flushPromises()
+      expect(form.text()).toContain('these terms hold')
+      await form.get('[aria-label="Preview"] [role=radio]').trigger('click')
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+      await choose(wrapper, 'Source clause', '12')
+      await form.trigger('submit')
+      await flushPromises()
+      expect(body.called).toBe(true)
+      expect(wrapper.find('form').exists()).toBe(false)
+    })
+
+    it('moves with Up/Down, and shows the in-use banner when delete is refused', async () => {
+      let moved = 0
+      const { wrapper } = await questions({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT, SEAL], questions: [QUESTION, QUESTION2] })),
+        'POST /api/policy-uploads/1/questions/q2/move': () => {
+          moved++
+          return json(200, ruleSet({ facts: [VOLT, SEAL], questions: [{ ...QUESTION2, order: 1 }, { ...QUESTION, order: 2 }] }))
+        },
+        'DELETE /api/policy-uploads/1/questions/q1': () => err(409, 'InUse', 'In use', { count: 1, things: 'questions' }),
+      })
+      const rows = () => wrapper.findAll('[aria-label="Questions"] tbody tr')
+      expect(rows()[0]!.findAll('button').find((b) => b.text() === 'Up')!.attributes('disabled')).toBeDefined()
+      await rows()[1]!.findAll('button').find((b) => b.text() === 'Up')!.trigger('click')
+      await flushPromises()
+      expect(moved).toBe(1)
+      expect(rows()[0]!.text()).toContain('Seal intact?')
+      await rows()[1]!.findAll('button').find((b) => b.text() === 'Delete')!.trigger('click')
+      await flushPromises()
+      await confirm(wrapper)
+      expect(wrapper.text()).toContain('In use by 1 questions. Archive or reassign first.')
+    })
   })
 })

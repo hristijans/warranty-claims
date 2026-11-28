@@ -6,6 +6,8 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FileDrop from '@/components/FileDrop.vue'
+import OptionChip from '@/components/OptionChip.vue'
+import OptionChips from '@/components/OptionChips.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { CLAIM_STATUSES, EMPTY_STATES, POLICY_PDF_LIMIT, POLICY_STATUSES } from '@/components/types'
 
@@ -25,6 +27,8 @@ const tableRows = Array.from({ length: 60 }, (_, i) => ({
 }))
 const clicked = ref('')
 const dropped = ref<File | null>(null)
+const radio = ref(['Clean'])
+const multi = ref(['Corroded'])
 const sample = new File(['x'], 'policy.pdf')
 const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
 </script>
@@ -75,6 +79,21 @@ const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
       <FileDrop accept=".pdf,application/pdf" type-label="PDF" :max-bytes="POLICY_PDF_LIMIT" :file="sample" busy />
       <h3>failed</h3>
       <FileDrop accept=".pdf,application/pdf" type-label="PDF" :max-bytes="POLICY_PDF_LIMIT" :file="sample" failed @retry="last = 'file retry'" />
+    </section>
+
+    <h2>option-chip</h2>
+    <section class="stack">
+      <h3>radio</h3>
+      <OptionChips v-model="radio" label="Terminal" :options="['Clean', 'Corroded', 'Cracked']" />
+      <h3>multi-select (check when selected)</h3>
+      <OptionChips v-model="multi" label="Damage" multiple :options="['Corroded', 'Cracked', 'Swollen']" />
+      <h3>states</h3>
+      <div class="row">
+        <OptionChip label="Unselected" :selected="false" />
+        <OptionChip label="Selected" :selected="true" />
+        <OptionChip label="Multi selected" :selected="true" mode="multi" />
+        <OptionChip label="Disabled" :selected="false" disabled />
+      </div>
     </section>
 
     <h2>confirm-dialog</h2>

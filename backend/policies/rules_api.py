@@ -10,7 +10,7 @@ from pydantic import Field, ValidationError
 
 from accounts.models import ROLE_ADMIN
 from accounts.permissions import require_role
-from commands.errors import CommandError, ErrorEnvelope, validation_error
+from commands.errors import CommandError, ErrorCode, ErrorEnvelope, InUseDetails, validation_error
 from commands.service import CommandContext, register_command, run_command
 from engine import (
     Condition,
@@ -18,6 +18,7 @@ from engine import (
     FactType,
     Interval,
     Outcome,
+    Question,
     Rule,
     RuleSet,
     SourceClause,
@@ -32,6 +33,10 @@ from .models import Clause, PolicyUpload, PolicyVersion, UploadAttempt, VersionS
 router = Router()
 _admin = require_role(ROLE_ADMIN)
 
+QUESTION_CREATE = register_command("question.create")
+QUESTION_UPDATE = register_command("question.update")
+QUESTION_DELETE = register_command("question.delete")
+QUESTION_MOVE = register_command("question.move")
 FACT_CREATE = register_command("fact.create")
 FACT_UPDATE = register_command("fact.update")
 FACT_DELETE = register_command("fact.delete")
@@ -88,6 +93,40 @@ class RuleOut(Schema):
     clause: ClauseRef | None
 
 
+class QuestionIn(Schema):
+    text: str
+    fact_id: str
+    trigger: Condition | None = None
+    clause_id: str
+
+
+class QuestionEditIn(Schema):
+    text: str
+    trigger: Condition | None = None
+    clause_id: str
+
+
+class MoveIn(Schema):
+    direction: Literal["up", "down"]
+
+
+class QuestionOut(Schema):
+    id: str
+    text: str
+    order: int
+    fact_id: str
+    fact_name: str
+    answer_type: str
+    unit: str | None
+    valid_range: Interval | None
+    options: list[str]
+    trigger: Condition | None
+    trigger_summary: str | None
+    content_hash: str
+    source_clause: SourceClause
+    clause: ClauseRef | None
+
+
 class RuleSetOut(Schema):
     upload_id: str
     version_id: str
@@ -95,6 +134,7 @@ class RuleSetOut(Schema):
     editable: bool
     facts: list[FactOut]
     rules: list[RuleOut]
+    questions: list[QuestionOut]
 
 
 class RuleSetEnvelope(Schema):
@@ -121,7 +161,31 @@ def _build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion)
                 clause=ClauseRef(id=str(found.pk), label=f"C{found.label}") if found else None,
             )
         )
+    facts_by_id = {f.id: f for f in rule_set.facts}
+    questions: list[QuestionOut] = []
+    for q in logic.questions_ordered(rule_set):
+        found = by_span.get((q.source_clause.char_start, q.source_clause.char_end))
+        fact = facts_by_id[q.fact_id]
+        questions.append(
+            QuestionOut(
+                id=q.id,
+                text=q.text,
+                order=q.order,
+                fact_id=fact.id,
+                fact_name=fact.name,
+                answer_type=logic.ANSWER_TYPES[fact.type],
+                unit=fact.unit,
+                valid_range=fact.valid_range,
+                options=list(fact.options),
+                trigger=q.trigger,
+                trigger_summary=logic.summarize(rule_set, q.trigger) if q.trigger else None,
+                content_hash=content_hash(q),
+                source_clause=q.source_clause,
+                clause=ClauseRef(id=str(found.pk), label=f"C{found.label}") if found else None,
+            )
+        )
     return RuleSetOut(
+        questions=questions,
         upload_id=str(upload.pk),
         version_id=str(version.pk),
         version_status=version.status,
@@ -289,22 +353,27 @@ def delete_fact(
     )
 
 
+def _source_clause(attempt: UploadAttempt, clause_id: str) -> SourceClause:
+    try:
+        clause = _clause(attempt, clause_id)
+    except CommandError:
+        raise validation_error("Choose a source clause", "clause_id") from None
+    return SourceClause(
+        document_id=str(attempt.pk), char_start=clause.char_start, char_end=clause.char_end
+    )
+
+
 def _make_rule(rule_id: str, rule_set: RuleSet, attempt: UploadAttempt, payload: RuleIn) -> Rule:
     logic.require_flat(payload.condition)
     logic.check_rule_terms(rule_set, payload.condition)
-    try:
-        clause = _clause(attempt, payload.clause_id)
-    except CommandError:
-        raise validation_error("Choose a source clause", "clause_id") from None
+    source = _source_clause(attempt, payload.clause_id)
     try:
         return Rule(
             id=rule_id,
             condition=payload.condition,
             outcome=payload.outcome,
             priority=payload.priority,
-            source_clause=SourceClause(
-                document_id=str(attempt.pk), char_start=clause.char_start, char_end=clause.char_end
-            ),
+            source_clause=source,
         )
     except ValidationError as exc:
         raise validation_error(logic.first_error(exc)) from None
@@ -380,3 +449,187 @@ def delete_rule(
     return run_command(
         request, RULE_DELETE, {"upload_id": upload_id, "rule_id": rule_id}, idempotency_key, handle
     )
+
+
+def _find_question(rule_set: RuleSet, question_id: str) -> Question:
+    found = next((q for q in rule_set.questions if q.id == question_id), None)
+    if found is None:
+        raise validation_error("Question does not exist")
+    return found
+
+
+def _question_dump(q: Question | None) -> dict[str, Any] | None:
+    return None if q is None else {**q.model_dump(mode="json"), "content_hash": content_hash(q)}
+
+
+def _with_questions(rule_set: RuleSet, questions: list[Question]) -> RuleSet:
+    return rule_set.model_copy(update={"questions": tuple(questions)})
+
+
+def _make_question(
+    question_id: str,
+    order: int,
+    fact_id: str,
+    rule_set: RuleSet,
+    attempt: UploadAttempt,
+    payload: QuestionEditIn,
+) -> Question:
+    text = logic.clean_question_text(payload.text)
+    logic.check_trigger(rule_set, fact_id, payload.trigger)
+    source = _source_clause(attempt, payload.clause_id)
+    try:
+        return Question(
+            id=question_id,
+            fact_id=fact_id,
+            text=text,
+            order=order,
+            trigger=payload.trigger,
+            source_clause=source,
+        )
+    except ValidationError as exc:
+        raise validation_error(logic.first_error(exc)) from None
+
+
+@router.post(
+    "/policy-uploads/{upload_id}/questions", response={200: RuleSetEnvelope, **_ERRORS}, auth=_admin
+)
+def create_question(
+    request: HttpRequest,
+    upload_id: str,
+    payload: QuestionIn,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> RuleSetOut:
+        upload, attempt, version, rule_set = _editable(upload_id)
+        fact = next((f for f in rule_set.facts if f.id == payload.fact_id), None)
+        if fact is None:
+            raise validation_error("Choose a fact", "fact_id")
+        if any(q.fact_id == fact.id for q in rule_set.questions):
+            raise validation_error("Another question already asks this fact", "fact_id")
+        order = max((q.order for q in rule_set.questions), default=0) + 1
+        question = _make_question(
+            f"q-{uuid.uuid4().hex[:12]}",
+            order,
+            fact.id,
+            rule_set,
+            attempt,
+            QuestionEditIn(text=payload.text, trigger=payload.trigger, clause_id=payload.clause_id),
+        )
+        _save(version, _with_questions(rule_set, [*rule_set.questions, question]))
+        ctx.audit(
+            target_type="question",
+            target_id=question.id,
+            before=None,
+            after=_question_dump(question),
+        )
+        return _build(upload, attempt, version)
+
+    return run_command(
+        request,
+        QUESTION_CREATE,
+        {"upload_id": upload_id, **_body(payload)},
+        idempotency_key,
+        handle,
+    )
+
+
+@router.put(
+    "/policy-uploads/{upload_id}/questions/{question_id}",
+    response={200: RuleSetEnvelope, **_ERRORS},
+    auth=_admin,
+)
+def update_question(
+    request: HttpRequest,
+    upload_id: str,
+    question_id: str,
+    payload: QuestionEditIn,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> RuleSetOut:
+        upload, attempt, version, rule_set = _editable(upload_id)
+        old = _find_question(rule_set, question_id)
+        new = _make_question(old.id, old.order, old.fact_id, rule_set, attempt, payload)
+        _save(
+            version,
+            _with_questions(rule_set, [new if q.id == old.id else q for q in rule_set.questions]),
+        )
+        ctx.audit(
+            target_type="question",
+            target_id=old.id,
+            before=_question_dump(old),
+            after=_question_dump(new),
+        )
+        return _build(upload, attempt, version)
+
+    body = {"upload_id": upload_id, "question_id": question_id, **_body(payload)}
+    return run_command(request, QUESTION_UPDATE, body, idempotency_key, handle)
+
+
+@router.delete(
+    "/policy-uploads/{upload_id}/questions/{question_id}",
+    response={200: RuleSetEnvelope, **_ERRORS},
+    auth=_admin,
+)
+def delete_question(
+    request: HttpRequest,
+    upload_id: str,
+    question_id: str,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> RuleSetOut:
+        upload, attempt, version, rule_set = _editable(upload_id)
+        old = _find_question(rule_set, question_id)
+        count = logic.dependents(rule_set, old)
+        if count:
+            raise CommandError(
+                ErrorCode.IN_USE,
+                f"In use by {count} questions",
+                InUseDetails(count=count, things="questions"),
+            )
+        _save(version, _with_questions(rule_set, [q for q in rule_set.questions if q.id != old.id]))
+        ctx.audit(target_type="question", target_id=old.id, before=_question_dump(old), after=None)
+        return _build(upload, attempt, version)
+
+    body = {"upload_id": upload_id, "question_id": question_id}
+    return run_command(request, QUESTION_DELETE, body, idempotency_key, handle)
+
+
+@router.post(
+    "/policy-uploads/{upload_id}/questions/{question_id}/move",
+    response={200: RuleSetEnvelope, **_ERRORS},
+    auth=_admin,
+)
+def move_question(
+    request: HttpRequest,
+    upload_id: str,
+    question_id: str,
+    payload: MoveIn,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> RuleSetOut:
+        upload, attempt, version, rule_set = _editable(upload_id)
+        ordered = logic.questions_ordered(rule_set)
+        index = next((i for i, q in enumerate(ordered) if q.id == question_id), None)
+        if index is None:
+            raise validation_error("Question does not exist")
+        other = index - 1 if payload.direction == "up" else index + 1
+        if not 0 <= other < len(ordered):
+            raise validation_error("The question cannot move further")
+        a, b = ordered[index], ordered[other]
+        swapped = {
+            a.id: a.model_copy(update={"order": b.order}),
+            b.id: b.model_copy(update={"order": a.order}),
+        }
+        _save(
+            version, _with_questions(rule_set, [swapped.get(q.id, q) for q in rule_set.questions])
+        )
+        ctx.audit(
+            target_type="question",
+            target_id=a.id,
+            before={"order": {a.id: a.order, b.id: b.order}},
+            after={"order": {a.id: b.order, b.id: a.order}},
+        )
+        return _build(upload, attempt, version)
+
+    body = {"upload_id": upload_id, "question_id": question_id, **_body(payload)}
+    return run_command(request, QUESTION_MOVE, body, idempotency_key, handle)

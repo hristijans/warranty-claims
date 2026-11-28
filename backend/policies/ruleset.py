@@ -20,8 +20,10 @@ from engine import (
     NumberValue,
     OneOf,
     Or,
+    Question,
     RuleSet,
     RuleSetInvalid,
+    ViolationCode,
     canonical_decimal,
     validate_rule_set,
 )
@@ -51,11 +53,23 @@ def dump(rule_set: RuleSet) -> dict[str, Any]:
     return rule_set.model_dump(mode="json")
 
 
+_CAUSES = {
+    ViolationCode.TRIGGER_CYCLE: "This trigger creates a cycle through other questions",
+    ViolationCode.TRIGGER_UNKNOWN_FACT: "The trigger uses a fact that does not exist",
+    ViolationCode.RULE_UNKNOWN_FACT: "The condition uses a fact that does not exist",
+    ViolationCode.FACT_HAS_MULTIPLE_QUESTIONS: "Another question already asks this fact",
+    ViolationCode.TERM_TYPE_MISMATCH: "A term does not fit the type of its fact",
+    ViolationCode.UNKNOWN_OPTION: "A term uses an option the fact does not have",
+    ViolationCode.UNTRUSTED_FACT_IN_CONDITION: "Free text and file facts cannot be used here",
+}
+
+
 def check(rule_set: RuleSet) -> None:
     try:
         validate_rule_set(rule_set)
     except RuleSetInvalid as exc:
-        raise validation_error(exc.violations[0].message or str(exc)) from None
+        first = exc.violations[0]
+        raise validation_error(_CAUSES.get(first.code) or first.message or str(exc)) from None
 
 
 def first_error(exc: ValidationError) -> str:
@@ -281,3 +295,47 @@ def summarize(rule_set: RuleSet, condition: Condition) -> str:
         return _term_text(node, facts)
 
     return walk(condition)
+
+
+ANSWER_TYPES = {
+    FactType.BOOLEAN: "yes_no",
+    FactType.NUMBER: "numeric",
+    FactType.CHOICE: "select",
+    FactType.MULTI_CHOICE: "multi_select",
+    FactType.TEXT: "free_text",
+    FactType.DATE: "free_text",
+    FactType.FILE: "file_upload",
+}
+MAX_QUESTION_TEXT = 300
+
+
+def clean_question_text(text: str) -> str:
+    text = text.strip()
+    if not text:
+        raise validation_error("Question text is required", "text")
+    if len(text) > MAX_QUESTION_TEXT:
+        raise validation_error(f"Question text is at most {MAX_QUESTION_TEXT} characters", "text")
+    return text
+
+
+def check_trigger(rule_set: RuleSet, fact_id: str, trigger: Condition | None) -> None:
+    if trigger is None:
+        return
+    try:
+        require_flat(trigger)
+        check_rule_terms(rule_set, trigger)
+    except CommandError as exc:
+        raise validation_error(exc.message, "trigger") from None
+    if any(t.fact_id == fact_id for t in leaf_terms(trigger)):
+        raise validation_error("A trigger cannot use the question's own fact", "trigger")
+
+
+def questions_ordered(rule_set: RuleSet) -> list[Question]:
+    return sorted(rule_set.questions, key=lambda q: q.order)
+
+
+def dependents(rule_set: RuleSet, question: Question) -> int:
+    """Other questions whose trigger reads the fact this question populates."""
+    return sum(
+        1 for q in rule_set.questions if q.id != question.id and _uses(q.trigger, question.fact_id)
+    )

@@ -1065,6 +1065,361 @@
           }
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/questions": {
+      "post": {
+        "operationId": "policies_rules_api_create_question",
+        "summary": "Create Question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/questions/{question_id}": {
+      "put": {
+        "operationId": "policies_rules_api_update_question",
+        "summary": "Update Question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionEditIn"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "operationId": "policies_rules_api_delete_question",
+        "summary": "Delete Question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/questions/{question_id}/move": {
+      "post": {
+        "operationId": "policies_rules_api_move_question",
+        "summary": "Move Question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -2064,6 +2419,153 @@
         "title": "Outcome",
         "type": "string"
       },
+      "QuestionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "fact_name": {
+            "title": "Fact Name",
+            "type": "string"
+          },
+          "answer_type": {
+            "title": "Answer Type",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "valid_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "and": "#/components/schemas/And",
+                    "cmp": "#/components/schemas/Comparison",
+                    "includes": "#/components/schemas/Includes",
+                    "not": "#/components/schemas/Not",
+                    "one_of": "#/components/schemas/OneOf",
+                    "or": "#/components/schemas/Or",
+                    "range": "#/components/schemas/InRange"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Comparison"
+                  },
+                  {
+                    "$ref": "#/components/schemas/InRange"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OneOf"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Includes"
+                  },
+                  {
+                    "$ref": "#/components/schemas/And"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Or"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Not"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          },
+          "trigger_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Summary"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "source_clause": {
+            "$ref": "#/components/schemas/SourceClause"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClauseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "order",
+          "fact_id",
+          "fact_name",
+          "answer_type",
+          "unit",
+          "valid_range",
+          "options",
+          "trigger",
+          "trigger_summary",
+          "content_hash",
+          "source_clause",
+          "clause"
+        ],
+        "title": "QuestionOut",
+        "type": "object"
+      },
       "RuleOut": {
         "properties": {
           "id": {
@@ -2199,6 +2701,13 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOut"
+            },
+            "title": "Questions",
+            "type": "array"
           }
         },
         "required": [
@@ -2207,7 +2716,8 @@
           "version_status",
           "editable",
           "facts",
-          "rules"
+          "rules",
+          "questions"
         ],
         "title": "RuleSetOut",
         "type": "object"
@@ -2366,6 +2876,154 @@
           "clause_id"
         ],
         "title": "RuleIn",
+        "type": "object"
+      },
+      "QuestionIn": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "and": "#/components/schemas/And",
+                    "cmp": "#/components/schemas/Comparison",
+                    "includes": "#/components/schemas/Includes",
+                    "not": "#/components/schemas/Not",
+                    "one_of": "#/components/schemas/OneOf",
+                    "or": "#/components/schemas/Or",
+                    "range": "#/components/schemas/InRange"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Comparison"
+                  },
+                  {
+                    "$ref": "#/components/schemas/InRange"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OneOf"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Includes"
+                  },
+                  {
+                    "$ref": "#/components/schemas/And"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Or"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Not"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          },
+          "clause_id": {
+            "title": "Clause Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "fact_id",
+          "clause_id"
+        ],
+        "title": "QuestionIn",
+        "type": "object"
+      },
+      "QuestionEditIn": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "and": "#/components/schemas/And",
+                    "cmp": "#/components/schemas/Comparison",
+                    "includes": "#/components/schemas/Includes",
+                    "not": "#/components/schemas/Not",
+                    "one_of": "#/components/schemas/OneOf",
+                    "or": "#/components/schemas/Or",
+                    "range": "#/components/schemas/InRange"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Comparison"
+                  },
+                  {
+                    "$ref": "#/components/schemas/InRange"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OneOf"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Includes"
+                  },
+                  {
+                    "$ref": "#/components/schemas/And"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Or"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Not"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          },
+          "clause_id": {
+            "title": "Clause Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "clause_id"
+        ],
+        "title": "QuestionEditIn",
+        "type": "object"
+      },
+      "MoveIn": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "title": "MoveIn",
         "type": "object"
       }
     }

@@ -37,7 +37,7 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
-        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule] })
+        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [] })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),
     )

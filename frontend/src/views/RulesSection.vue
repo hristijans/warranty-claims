@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
-import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import { computed, ref } from 'vue'
 
@@ -23,18 +21,8 @@ import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
-import {
-  OPS,
-  clauseLabel,
-  conditionFacts,
-  fromCondition,
-  newTerm,
-  resetTerm,
-  toCondition,
-  type BoundMode,
-  type Group,
-  type TermDraft,
-} from './ruleDraft'
+import ConditionBuilder from './ConditionBuilder.vue'
+import { clauseLabel, conditionFacts, fromCondition, newTerm, toCondition, type Group, type TermDraft } from './ruleDraft'
 
 const props = defineProps<{ uploadId: string; facts: FactView[]; rules: RuleView[]; clauses: Clause[]; editable: boolean }>()
 const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string] }>()
@@ -46,14 +34,7 @@ const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: 'escalate', label: 'Escalate' },
 ]
 const outcomeLabel = (o: Outcome) => OUTCOMES.find((x) => x.value === o)?.label ?? o
-const BOUND_MODES: { value: BoundMode; label: string }[] = [
-  { value: 'closed', label: 'closed' },
-  { value: 'open', label: 'open' },
-  { value: 'unbounded', label: 'unbounded' },
-]
 
-const usable = computed(() => conditionFacts(props.facts))
-const factOf = (id: string) => props.facts.find((f) => f.id === id)
 const clauseOptions = computed(() => props.clauses.map((c) => ({ id: c.id, label: clauseLabel(c.label, c.text) })))
 
 const open = ref(false)
@@ -73,7 +54,7 @@ let attempt: { sig: string; key: string } | null = null
 function startCreate() {
   editingId.value = null
   group.value = 'and'
-  terms.value = [newTerm(usable.value[0]?.id)]
+  terms.value = [newTerm(conditionFacts(props.facts)[0]?.id)]
   outcome.value = 'reject'
   priority.value = '0'
   clauseId.value = undefined
@@ -102,12 +83,6 @@ function reset() {
 }
 function close() {
   if (!saving.value) open.value = false
-}
-
-const addTerm = () => terms.value.push(newTerm(usable.value[0]?.id))
-const removeTerm = (key: number) => (terms.value = terms.value.filter((t) => t.key !== key))
-function onFact(t: TermDraft) {
-  resetTerm(t)
 }
 
 const priorityError = ref<string>()
@@ -170,7 +145,6 @@ const dialogOpen = computed({
     if (!v) target.value = null
   },
 })
-const unitOf = (t: TermDraft) => factOf(t.factId)?.unit ?? ''
 </script>
 
 <template>
@@ -182,47 +156,7 @@ const unitOf = (t: TermDraft) => factOf(t.factId)?.unit ?? ''
 
     <Banner v-if="editNotice" variant="warning" :message="editNotice" />
     <form v-if="open" class="panel" novalidate @submit.prevent="save">
-      <div class="line">
-        <Select v-model="group" :options="[{ value: 'and', label: 'all of' }, { value: 'or', label: 'any of' }]" option-label="label" option-value="value" aria-label="Match" />
-        <span class="muted">these terms hold</span>
-      </div>
-      <div v-for="(t, i) in terms" :key="t.key" class="term">
-        <label class="check"><Checkbox v-model="t.negated" binary :input-id="`not-${t.key}`" /> not</label>
-        <Select
-          v-model="t.factId"
-          :options="usable"
-          option-label="name"
-          option-value="id"
-          placeholder="Choose a fact"
-          :aria-label="`Fact ${i + 1}`"
-          @change="onFact(t)"
-        />
-        <template v-if="factOf(t.factId)?.type === 'boolean'">
-          <Select v-model="t.yes" :options="[{ value: true, label: 'Yes' }, { value: false, label: 'No' }]" option-label="label" option-value="value" :aria-label="`Answer ${i + 1}`" />
-        </template>
-        <template v-else-if="factOf(t.factId)?.type === 'number'">
-          <Select v-model="t.mode" :options="[{ value: 'cmp', label: 'compare' }, { value: 'range', label: 'range' }]" option-label="label" option-value="value" :aria-label="`Number term ${i + 1}`" />
-          <template v-if="t.mode === 'cmp'">
-            <Select v-model="t.op" :options="OPS" option-label="label" option-value="value" :aria-label="`Comparison ${i + 1}`" />
-            <InputText v-model="t.value" class="mono" :aria-label="`Value ${i + 1}`" />
-          </template>
-          <template v-else>
-            <Select v-model="t.lower.mode" :options="BOUND_MODES" option-label="label" option-value="value" :aria-label="`Lower end ${i + 1}`" />
-            <InputText v-model="t.lower.value" class="mono" :disabled="t.lower.mode === 'unbounded'" :aria-label="`Lower bound ${i + 1}`" />
-            <Select v-model="t.upper.mode" :options="BOUND_MODES" option-label="label" option-value="value" :aria-label="`Upper end ${i + 1}`" />
-            <InputText v-model="t.upper.value" class="mono" :disabled="t.upper.mode === 'unbounded'" :aria-label="`Upper bound ${i + 1}`" />
-          </template>
-          <span v-if="unitOf(t)" class="unit">{{ unitOf(t) }}</span>
-        </template>
-        <template v-else-if="factOf(t.factId)">
-          <span class="muted">{{ factOf(t.factId)?.type === 'multi_choice' ? 'includes' : 'is' }}</span>
-          <MultiSelect v-model="t.options" :options="factOf(t.factId)?.options ?? []" placeholder="Choose options" :aria-label="`Options ${i + 1}`" />
-        </template>
-        <Button type="button" label="Remove" text size="small" :aria-label="`Remove term ${i + 1}`" :disabled="terms.length <= 1" @click="removeTerm(t.key)" />
-      </div>
-      <Button type="button" label="Add term" text size="small" :disabled="!usable.length" @click="addTerm" />
-      <small v-if="!usable.length" class="muted">Add a yes/no, number or choice fact first.</small>
-      <small v-if="conditionError" class="error" role="alert">{{ conditionError }}</small>
+      <ConditionBuilder v-model:group="group" :facts="facts" :terms="terms" :error="conditionError" />
 
       <div class="line">
         <label class="field"><span>Outcome</span>
