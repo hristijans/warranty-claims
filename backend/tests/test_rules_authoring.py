@@ -357,8 +357,10 @@ def test_fact_in_use_blocks_type_change_option_removal_narrowing_and_delete(ctx:
     assert put(c, {**CHOICE, "options": ["Clean", "Corroded", "Cracked"]}).status_code == 200
 
 
-def test_only_a_draft_can_be_edited(ctx: Ctx) -> None:
+def test_only_a_draft_or_in_review_version_can_be_edited(ctx: Ctx) -> None:
     PolicyVersion.objects.filter(upload=ctx.upload).update(status=VersionStatus.IN_REVIEW)
+    assert ctx.fact(BOOL).status_code == 200
+    PolicyVersion.objects.filter(upload=ctx.upload).update(status=VersionStatus.APPROVED)
     assert ctx.fact(BOOL).status_code == 422
     assert ctx.client.get(f"{ctx.base}/rule-set").json()["result"]["editable"] is False
 

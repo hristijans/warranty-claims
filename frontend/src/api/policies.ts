@@ -157,3 +157,18 @@ export const moveQuestion = (uploadId: string, questionId: string, direction: 'u
   )
 
 export { inUse } from './brands'
+
+export const markReviewed = (uploadId: string, itemId: string, expectedHash: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.PUT('/api/policy-uploads/{upload_id}/review/{item_id}', {
+      body: { expected_hash: expectedHash },
+      params: { path: { ...at(uploadId), item_id: itemId }, header: header(key) },
+    }),
+  )
+
+export const clearReviewed = (uploadId: string, itemId: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.DELETE('/api/policy-uploads/{upload_id}/review/{item_id}', {
+      params: { path: { ...at(uploadId), item_id: itemId }, header: header(key) },
+    }),
+  )

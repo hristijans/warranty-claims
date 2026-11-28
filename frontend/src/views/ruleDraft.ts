@@ -123,3 +123,21 @@ export function fromCondition(c: Condition): { group: Group; terms: TermDraft[] 
 /** First words of a clause for the searchable clause select. */
 export const clauseLabel = (label: string, text: string, words = 8) =>
   `${label}  ${text.split(/\s+/).slice(0, words).join(' ')}`
+
+export const ANSWER_LABEL: Record<string, string> = {
+  yes_no: 'Yes/No',
+  numeric: 'Number',
+  select: 'Select one',
+  multi_select: 'Select several',
+  free_text: 'Free text',
+  file_upload: 'File upload',
+}
+export const ANSWER_OF: Record<FactView['type'], string> = {
+  boolean: 'yes_no',
+  number: 'numeric',
+  choice: 'select',
+  multi_choice: 'multi_select',
+  text: 'free_text',
+  file: 'file_upload',
+  date: 'free_text',
+}

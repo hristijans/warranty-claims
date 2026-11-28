@@ -34,7 +34,7 @@ describe('PolicySourceView in a real browser', () => {
           return new Response(JSON.stringify({ ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [] } }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         if (new URL(req.url).pathname.endsWith('/rule-set')) {
-          const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [] }
+          const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 } }
           return new Response(JSON.stringify({ ok: true, result: rs }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         if (req.method === 'POST') body = await req.json()

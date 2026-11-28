@@ -31,14 +31,14 @@ describe('Rule set editor in a real browser', () => {
     ]
     const rule = {
       id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: long,
-      content_hash: 'h', source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
+      content_hash: 'h', reviewed: false, edited: false, source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
     }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
         if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
-        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [] })
+        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),
     )
@@ -55,6 +55,42 @@ describe('Rule set editor in a real browser', () => {
       expect(h).toBeGreaterThanOrEqual(32)
       expect(h).toBeLessThanOrEqual(36.5)
     }
+    const page = document.scrollingElement!
+    expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
+  })
+
+  it('lays a review row out side by side without scrolling the page sideways', async () => {
+    const long = 'All of: ' + Array.from({ length: 12 }, (_, i) => `Voltage reading ${i} is at least 12.0001 and below 12.6 V`).join('; ')
+    const text = 'Alpha one '.repeat(60)
+    const clauses = [{ id: '1', label: 'C1', page: 1, char_start: 0, char_end: 9, text, link_count: 1, linked: [] }]
+    const rule = {
+      id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: long,
+      content_hash: 'h', reviewed: false, edited: false, source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (req: Request) => {
+        const path = new URL(req.url).pathname
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
+        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
+        return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
+      }),
+    )
+    setActivePinia(createPinia())
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/policies/:id', component: PolicySourceView }] })
+    await router.push('/policies/1')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp(PolicySourceView)
+    app.use(PrimeVue, primeVueOptions).use(router).mount(host)
+    await vi.waitFor(() => expect([...host!.querySelectorAll('[role=tab]')].length).toBeGreaterThan(2))
+    const tab = [...host.querySelectorAll<HTMLElement>('[role=tab]')].find((t) => t.textContent?.trim() === 'Review')!
+    tab.click()
+    await vi.waitFor(() => expect(host!.querySelector('article .item')).toBeTruthy())
+    const source = host.querySelector('article .source')!.getBoundingClientRect()
+    const item = host.querySelector('article .item')!.getBoundingClientRect()
+    expect(item.left).toBeGreaterThanOrEqual(source.right - 1)
+    expect(Math.abs(item.top - source.top)).toBeLessThan(2)
     const page = document.scrollingElement!
     expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
   })

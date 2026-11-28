@@ -266,6 +266,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/review/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark Reviewed */
+        put: operations["policies_review_api_mark_reviewed"];
+        post?: never;
+        /** Clear Reviewed */
+        delete: operations["policies_review_api_clear_reviewed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -689,6 +707,17 @@ export interface components {
             content_hash: string;
             source_clause: components["schemas"]["SourceClause"];
             clause: components["schemas"]["ClauseRef"] | null;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Edited */
+            edited: boolean;
+        };
+        /** ReviewSummary */
+        ReviewSummary: {
+            /** Reviewed */
+            reviewed: number;
+            /** Total */
+            total: number;
         };
         /** RuleOut */
         RuleOut: {
@@ -705,6 +734,10 @@ export interface components {
             content_hash: string;
             source_clause: components["schemas"]["SourceClause"];
             clause: components["schemas"]["ClauseRef"] | null;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Edited */
+            edited: boolean;
         };
         /** RuleSetEnvelope */
         RuleSetEnvelope: {
@@ -731,6 +764,7 @@ export interface components {
             rules: components["schemas"]["RuleOut"][];
             /** Questions */
             questions: components["schemas"]["QuestionOut"][];
+            review: components["schemas"]["ReviewSummary"];
         };
         /** SourceClause */
         SourceClause: {
@@ -838,6 +872,11 @@ export interface components {
              * @enum {string}
              */
             direction: "up" | "down";
+            /** Expected Hash */
+            expected_hash: string;
+        };
+        /** MarkIn */
+        MarkIn: {
             /** Expected Hash */
             expected_hash: string;
         };
@@ -1777,6 +1816,114 @@ export interface operations {
                 "application/json": components["schemas"]["MoveIn"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_review_api_mark_reviewed: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_review_api_clear_reviewed: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

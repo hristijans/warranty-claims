@@ -1497,6 +1497,182 @@
           "required": true
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/review/{item_id}": {
+      "put": {
+        "operationId": "policies_review_api_mark_reviewed",
+        "summary": "Mark Reviewed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkIn"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "operationId": "policies_review_api_clear_reviewed",
+        "summary": "Clear Reviewed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2766,6 +2942,14 @@
                 "type": "null"
               }
             ]
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2782,9 +2966,29 @@
           "trigger_summary",
           "content_hash",
           "source_clause",
-          "clause"
+          "clause",
+          "reviewed",
+          "edited"
         ],
         "title": "QuestionOut",
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "properties": {
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reviewed",
+          "total"
+        ],
+        "title": "ReviewSummary",
         "type": "object"
       },
       "RuleOut": {
@@ -2858,6 +3062,14 @@
                 "type": "null"
               }
             ]
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2868,7 +3080,9 @@
           "summary",
           "content_hash",
           "source_clause",
-          "clause"
+          "clause",
+          "reviewed",
+          "edited"
         ],
         "title": "RuleOut",
         "type": "object"
@@ -2929,6 +3143,9 @@
             },
             "title": "Questions",
             "type": "array"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewSummary"
           }
         },
         "required": [
@@ -2938,7 +3155,8 @@
           "editable",
           "facts",
           "rules",
-          "questions"
+          "questions",
+          "review"
         ],
         "title": "RuleSetOut",
         "type": "object"
@@ -3374,6 +3592,19 @@
           "expected_hash"
         ],
         "title": "MoveIn",
+        "type": "object"
+      },
+      "MarkIn": {
+        "properties": {
+          "expected_hash": {
+            "title": "Expected Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_hash"
+        ],
+        "title": "MarkIn",
         "type": "object"
       }
     }

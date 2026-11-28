@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import Checkbox from 'primevue/checkbox'
-import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
 import { computed, ref } from 'vue'
 
 import {
-  createQuestion,
   deleteQuestion,
   inUse,
   moveQuestion,
   newIdempotencyKey,
-  updateQuestion,
   type Clause,
   type FactView,
   type QuestionView,
@@ -21,147 +16,40 @@ import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
-import ConditionBuilder from './ConditionBuilder.vue'
-import { fieldErrors, isStale, useAttempt } from './editorSave'
-import QuestionPreview from './QuestionPreview.vue'
-import { clauseLabel, fromCondition, newTerm, toCondition, conditionFacts, type Group, type TermDraft } from './ruleDraft'
+import { isStale } from './editorSave'
+import QuestionForm from './QuestionForm.vue'
+import { ANSWER_LABEL } from './ruleDraft'
 
 const props = defineProps<{ uploadId: string; facts: FactView[]; questions: QuestionView[]; clauses: Clause[]; editable: boolean }>()
 const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; stale: [message: string] }>()
 
-const MAX_TEXT = 300
-const ANSWER_LABEL: Record<string, string> = {
-  yes_no: 'Yes/No',
-  numeric: 'Number',
-  select: 'Select one',
-  multi_select: 'Select several',
-  free_text: 'Free text',
-  file_upload: 'File upload',
-}
-const ANSWER_OF: Record<FactView['type'], string> = {
-  boolean: 'yes_no',
-  number: 'numeric',
-  choice: 'select',
-  multi_choice: 'multi_select',
-  text: 'free_text',
-  file: 'file_upload',
-  date: 'free_text',
-}
-
-const clauseOptions = computed(() => props.clauses.map((c) => ({ id: c.id, label: clauseLabel(c.label, c.text) })))
-const askedIds = computed(() => new Set(props.questions.map((q) => q.fact_id)))
-const askable = computed(() => props.facts.filter((f) => !askedIds.value.has(f.id)))
-
 const open = ref(false)
-const editingId = ref<string | null>(null)
-let editingHash = ''
-const text = ref('')
-const factId = ref<string>()
-const clauseId = ref<string>()
-const withTrigger = ref(false)
-const group = ref<Group>('and')
-const terms = ref<TermDraft[]>([])
-const saving = ref(false)
-const errors = ref<Record<string, string>>({})
-const saveError = ref<string>()
+const editing = ref<QuestionView>()
 const notice = ref<string>()
-const attempt = useAttempt()
 
-const fact = computed(() => props.facts.find((f) => f.id === factId.value))
-const answerType = computed(() => (fact.value ? ANSWER_OF[fact.value.type] : ''))
-const rangeText = computed(() => {
-  const r = fact.value?.valid_range
-  return r ? `${r.lower_closed ? '[' : '('}${r.lower}, ${r.upper}${r.upper_closed ? ']' : ')'}` : ''
-})
-
-function reset() {
-  errors.value = {}
-  saveError.value = undefined
-  notice.value = undefined
-  attempt.clear()
-}
 function startCreate() {
   notice.value = undefined
-  editingId.value = null
-  text.value = ''
-  factId.value = undefined
-  clauseId.value = undefined
-  withTrigger.value = false
-  group.value = 'and'
-  terms.value = []
-  reset()
+  editing.value = undefined
   open.value = true
 }
 function startEdit(q: QuestionView) {
-  editingId.value = q.id
-  editingHash = q.content_hash
-  text.value = q.text
-  factId.value = q.fact_id
-  clauseId.value = q.clause?.id
-  group.value = 'and'
-  terms.value = []
-  withTrigger.value = false
-  if (q.trigger) {
-    const parsed = fromCondition(q.trigger)
-    if (parsed) {
-      group.value = parsed.group
-      terms.value = parsed.terms
-      withTrigger.value = true
-    }
-  }
-  reset()
-  if (q.trigger && !withTrigger.value) notice.value = 'The trigger shape cannot be shown here; saving removes it.'
+  notice.value = undefined
+  editing.value = q
   open.value = true
 }
-function onTrigger(on: boolean | undefined) {
-  withTrigger.value = !!on
-  if (on && !terms.value.length) {
-    const first = conditionFacts(props.facts).find((f) => f.id !== factId.value)
-    terms.value = [newTerm(first?.id)]
-  }
+function saved(next: RuleSet) {
+  open.value = false
+  emit('updated', next)
 }
-function close() {
-  if (!saving.value) open.value = false
-}
-
-async function save() {
-  if (saving.value) return
-  const trigger = withTrigger.value ? toCondition(group.value, terms.value, props.facts) : null
-  const edit = { text: text.value, trigger, clause_id: clauseId.value ?? '' }
-  const id = editingId.value
-  const sig = JSON.stringify([id, factId.value, edit])
-  const key = attempt.keyFor(sig)
-  saving.value = true
-  errors.value = {}
-  saveError.value = undefined
-  const res =
-    id === null
-      ? await createQuestion(props.uploadId, { ...edit, fact_id: factId.value ?? '' }, key)
-      : await updateQuestion(props.uploadId, id, edit, editingHash, key)
-  saving.value = false
-  if (res.ok) {
-    attempt.clear()
-    open.value = false
-    emit('updated', res.result)
-    return
-  }
-  if (isStale(res.error)) {
-    attempt.clear()
-    open.value = false
-    emit('stale', res.error.message)
-  } else if (res.error.code === 'Validation') {
-    attempt.clear()
-    const next = fieldErrors(res.error, ['text', 'fact_id', 'clause_id', 'trigger'])
-    errors.value = next
-    if (!Object.keys(next).length) saveError.value = res.error.message
-  } else saveError.value = res.error.message
+function staleSave(message: string) {
+  open.value = false
+  emit('stale', message)
 }
 
 const moving = ref(false)
 async function move(q: QuestionView, direction: 'up' | 'down') {
   if (moving.value) return
   moving.value = true
-  notice.value = undefined
   const res = await moveQuestion(props.uploadId, q.id, direction, q.content_hash, newIdempotencyKey())
   moving.value = false
   if (res.ok) emit('updated', res.result)
@@ -172,7 +60,6 @@ async function move(q: QuestionView, direction: 'up' | 'down') {
 const target = ref<QuestionView | null>(null)
 let deleteKey = ''
 function askDelete(q: QuestionView) {
-  notice.value = undefined
   deleteKey = newIdempotencyKey()
   target.value = q
 }
@@ -213,40 +100,21 @@ const dialogOpen = computed({
       <h3>Questions</h3>
       <Button v-if="editable && questions.length && facts.length" label="Add question" size="small" @click="startCreate" />
     </header>
+
     <Banner v-if="notice" variant="warning" :message="notice" />
 
-    <form v-if="open" class="panel" novalidate @submit.prevent="save">
-      <label class="field">
-        <span>Question text</span>
-        <InputText v-model="text" name="text" aria-label="Question text" :maxlength="MAX_TEXT" :invalid="!!errors.text" />
-        <small class="muted">{{ text.trim().length }} / {{ MAX_TEXT }}</small>
-        <small v-if="errors.text" class="error" role="alert">{{ errors.text }}</small>
-      </label>
-      <label class="field">
-        <span>Fact</span>
-        <span v-if="editingId !== null" class="static">{{ fact?.name }}</span>
-        <Select v-else v-model="factId" :options="askable" option-label="name" option-value="id" placeholder="Choose a fact" aria-label="Question fact" />
-        <small v-if="errors.fact_id" class="error" role="alert">{{ errors.fact_id }}</small>
-      </label>
-      <p v-if="fact" class="meta">
-        Answer type: <strong>{{ ANSWER_LABEL[answerType] }}</strong>
-        <span v-if="fact.type === 'number'" class="mono"> · {{ rangeText }}{{ fact.unit ? ` ${fact.unit}` : '' }}</span>
-        <span v-else-if="fact.options.length"> · {{ fact.options.join(', ') }}</span>
-      </p>
-      <label class="field">
-        <span>Source clause</span>
-        <Select v-model="clauseId" :options="clauseOptions" option-label="label" option-value="id" filter placeholder="Choose a clause" aria-label="Source clause" />
-        <small v-if="errors.clause_id" class="error" role="alert">{{ errors.clause_id }}</small>
-      </label>
-      <label class="check"><Checkbox :model-value="withTrigger" binary input-id="ask-only-when" @update:model-value="onTrigger" /> Ask only when</label>
-      <ConditionBuilder v-if="withTrigger" v-model:group="group" :facts="facts" :terms="terms" :exclude-fact-id="factId" :error="errors.trigger" />
-      <QuestionPreview v-if="fact" :text="text" :answer-type="answerType" :unit="fact.unit" :options="fact.options" />
-      <Banner v-if="saveError" variant="danger" :message="saveError" :action="{ label: 'Retry' }" @action="save" />
-      <div class="actions">
-        <Button type="button" label="Cancel" severity="secondary" :disabled="saving" @click="close" />
-        <Button type="submit" :label="saving ? 'Saving...' : 'Save question'" :disabled="saving" :aria-busy="saving" />
-      </div>
-    </form>
+    <QuestionForm
+      v-if="open"
+      :key="editing?.id ?? 'new'"
+      :upload-id="uploadId"
+      :facts="facts"
+      :questions="questions"
+      :clauses="clauses"
+      :question="editing"
+      @saved="saved"
+      @stale="staleSave"
+      @cancel="open = false"
+    />
 
     <template v-if="!questions.length && !open">
       <EmptyState v-if="facts.length" title="No questions yet." :action="editable ? { label: 'Add question' } : undefined" @action="startCreate" />
@@ -303,35 +171,6 @@ const dialogOpen = computed({
 }
 h3 {
   margin: 0;
-}
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p-graphite-spacing-3);
-  padding: var(--p-graphite-spacing-3);
-  border: 1px solid var(--p-graphite-border);
-  border-radius: var(--p-graphite-radii-md);
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p-graphite-spacing-1);
-}
-.meta {
-  margin: 0;
-}
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--p-graphite-spacing-1);
-}
-.error {
-  color: var(--p-graphite-danger);
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--p-graphite-spacing-2);
 }
 .table {
   width: 100%;

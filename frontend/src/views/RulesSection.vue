@@ -1,20 +1,14 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
 import { computed, ref, watch } from 'vue'
 
 import {
-  createRule,
   deleteRule,
-  fieldMessage,
   newIdempotencyKey,
-  updateRule,
   type Clause,
   type FactView,
   type Finding,
   type Outcome,
-  type RuleInput,
   type RuleSet,
   type RuleView,
 } from '@/api/policies'
@@ -22,9 +16,9 @@ import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
-import ConditionBuilder from './ConditionBuilder.vue'
-import { isStale, useAttempt } from './editorSave'
-import { clauseLabel, conditionFacts, fromCondition, newTerm, toCondition, type Group, type TermDraft } from './ruleDraft'
+import { isStale } from './editorSave'
+import RuleForm from './RuleForm.vue'
+import { fromCondition } from './ruleDraft'
 
 const props = defineProps<{
   uploadId: string
@@ -60,100 +54,31 @@ const OUTCOMES: { value: Outcome; label: string }[] = [
 ]
 const outcomeLabel = (o: Outcome) => OUTCOMES.find((x) => x.value === o)?.label ?? o
 
-const clauseOptions = computed(() => props.clauses.map((c) => ({ id: c.id, label: clauseLabel(c.label, c.text) })))
-
 const open = ref(false)
-const editingId = ref<string | null>(null)
-let editingHash = ''
-const group = ref<Group>('and')
-const terms = ref<TermDraft[]>([])
-const outcome = ref<Outcome>('reject')
-const priority = ref('0')
-const clauseId = ref<string>()
-const saving = ref(false)
-const conditionError = ref<string>()
-const clauseError = ref<string>()
-const saveError = ref<string>()
+const editing = ref<RuleView>()
 const editNotice = ref<string>()
-const attempt = useAttempt()
 
 function startCreate() {
-  editingId.value = null
-  group.value = 'and'
-  terms.value = [newTerm(conditionFacts(props.facts)[0]?.id)]
-  outcome.value = 'reject'
-  priority.value = '0'
-  clauseId.value = undefined
-  reset()
+  editing.value = undefined
+  editNotice.value = undefined
   open.value = true
 }
 function startEdit(r: RuleView) {
-  const parsed = fromCondition(r.condition)
-  if (!parsed) {
+  if (!fromCondition(r.condition)) {
     editNotice.value = 'This rule uses a condition shape the editor cannot show.'
     return
   }
   editNotice.value = undefined
-  editingId.value = r.id
-  editingHash = r.content_hash
-  group.value = parsed.group
-  terms.value = parsed.terms
-  outcome.value = r.outcome
-  priority.value = String(r.priority)
-  clauseId.value = r.clause?.id
-  reset()
+  editing.value = r
   open.value = true
 }
-function reset() {
-  conditionError.value = clauseError.value = saveError.value = undefined
-  attempt.clear()
+function saved(next: RuleSet) {
+  open.value = false
+  emit('updated', next)
 }
-function close() {
-  if (!saving.value) open.value = false
-}
-
-const priorityError = ref<string>()
-const PRIORITY = /^-?\d{1,7}$/
-
-function input(): RuleInput {
-  return {
-    condition: toCondition(group.value, terms.value, props.facts),
-    outcome: outcome.value,
-    priority: Number(priority.value.trim()),
-    clause_id: clauseId.value ?? '',
-  }
-}
-
-async function save() {
-  if (saving.value) return
-  priorityError.value = PRIORITY.test(priority.value.trim()) ? undefined : 'Priority is a whole number.'
-  if (priorityError.value) return
-  const body = input()
-  const sig = JSON.stringify([editingId.value, body])
-  const key = attempt.keyFor(sig)
-  saving.value = true
-  conditionError.value = clauseError.value = saveError.value = undefined
-  const id = editingId.value
-  const res = id === null ? await createRule(props.uploadId, body, key) : await updateRule(props.uploadId, id, body, editingHash, key)
-  saving.value = false
-  if (res.ok) {
-    attempt.clear()
-    open.value = false
-    emit('updated', res.result)
-    return
-  }
-  if (isStale(res.error)) {
-    attempt.clear()
-    open.value = false
-    emit('stale', res.error.message)
-  } else if (res.error.code === 'Validation') {
-    attempt.clear()
-    clauseError.value = fieldMessage(res.error, 'clause_id')
-    const d = res.error.details
-    const cond = Array.isArray(d) ? d.find((f) => f.field?.startsWith('condition')) : undefined
-    conditionError.value = cond?.message
-    if (!clauseError.value && !conditionError.value) saveError.value = res.error.message
-  } else saveError.value = res.error.message
+function staleSave(message: string) {
+  open.value = false
+  emit('stale', message)
 }
 
 const target = ref<RuleView | null>(null)
@@ -198,28 +123,17 @@ const dialogOpen = computed({
     />
 
     <Banner v-if="editNotice" variant="warning" :message="editNotice" />
-    <form v-if="open" class="panel" novalidate @submit.prevent="save">
-      <ConditionBuilder v-model:group="group" :facts="facts" :terms="terms" :error="conditionError" />
-
-      <div class="line">
-        <label class="field"><span>Outcome</span>
-          <Select v-model="outcome" :options="OUTCOMES" option-label="label" option-value="value" aria-label="Outcome" />
-        </label>
-        <label class="field"><span>Priority</span>
-          <InputText v-model="priority" class="mono narrow" inputmode="numeric" aria-label="Priority" :invalid="!!priorityError" />
-          <small v-if="priorityError" class="error" role="alert">{{ priorityError }}</small>
-        </label>
-        <label class="field grow"><span>Source clause</span>
-          <Select v-model="clauseId" :options="clauseOptions" option-label="label" option-value="id" filter placeholder="Choose a clause" aria-label="Source clause" />
-          <small v-if="clauseError" class="error" role="alert">{{ clauseError }}</small>
-        </label>
-      </div>
-      <Banner v-if="saveError" variant="danger" :message="saveError" :action="{ label: 'Retry' }" @action="save" />
-      <div class="actions">
-        <Button type="button" label="Cancel" severity="secondary" :disabled="saving" @click="close" />
-        <Button type="submit" :label="saving ? 'Saving...' : 'Save rule'" :disabled="saving" :aria-busy="saving" />
-      </div>
-    </form>
+    <RuleForm
+      v-if="open"
+      :key="editing?.id ?? 'new'"
+      :upload-id="uploadId"
+      :facts="facts"
+      :clauses="clauses"
+      :rule="editing"
+      @saved="saved"
+      @stale="staleSave"
+      @cancel="open = false"
+    />
 
     <EmptyState v-if="!rules.length && !open" title="No rules yet." :action="editable ? { label: 'Add rule' } : undefined" @action="startCreate" />
     <table v-if="rules.length" class="table">
@@ -282,53 +196,6 @@ const dialogOpen = computed({
 }
 h3 {
   margin: 0;
-}
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p-graphite-spacing-3);
-  padding: var(--p-graphite-spacing-3);
-  border: 1px solid var(--p-graphite-border);
-  border-radius: var(--p-graphite-radii-md);
-}
-.line,
-.term {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--p-graphite-spacing-2);
-}
-.term {
-  align-items: center;
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p-graphite-spacing-1);
-}
-.grow {
-  flex: 1;
-  min-width: 12rem;
-}
-.narrow {
-  width: 6rem;
-}
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--p-graphite-spacing-1);
-}
-.unit {
-  color: var(--p-graphite-muted);
-  text-align: right;
-}
-.error {
-  color: var(--p-graphite-danger);
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--p-graphite-spacing-2);
 }
 .table {
   width: 100%;

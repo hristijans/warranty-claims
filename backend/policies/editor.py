@@ -11,9 +11,12 @@ from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope, validation_error
 from engine import (
     Condition,
+    Fact,
     FactType,
     Interval,
     Outcome,
+    Question,
+    Rule,
     RuleSet,
     SourceClause,
     content_hash,
@@ -22,9 +25,19 @@ from engine import (
 from . import ruleset as logic
 from .clause_api import _clause, _ensure_clauses, _locked, _ready_attempt, _text
 from .common import _parse_id
-from .models import Clause, PolicyUpload, PolicyVersion, UploadAttempt, VersionStatus
+from .models import (
+    Clause,
+    PolicyUpload,
+    PolicyVersion,
+    ReviewMark,
+    UploadAttempt,
+    VersionStatus,
+)
+
+EDITABLE = (VersionStatus.DRAFT, VersionStatus.IN_REVIEW)
 
 __all__ = [
+    "EDITABLE",
     "ERRORS",
     "ClauseRef",
     "FactOut",
@@ -80,6 +93,8 @@ class RuleOut(Schema):
     content_hash: str
     source_clause: SourceClause
     clause: ClauseRef | None
+    reviewed: bool
+    edited: bool
 
 
 class QuestionOut(Schema):
@@ -97,6 +112,13 @@ class QuestionOut(Schema):
     content_hash: str
     source_clause: SourceClause
     clause: ClauseRef | None
+    reviewed: bool
+    edited: bool
+
+
+class ReviewSummary(Schema):
+    reviewed: int
+    total: int
 
 
 class RuleSetOut(Schema):
@@ -107,6 +129,7 @@ class RuleSetOut(Schema):
     facts: list[FactOut]
     rules: list[RuleOut]
     questions: list[QuestionOut]
+    review: ReviewSummary
 
 
 class RuleSetEnvelope(Schema):
@@ -114,21 +137,74 @@ class RuleSetEnvelope(Schema):
     result: RuleSetOut
 
 
+def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any) -> RuleOut:
+    digest = content_hash(r)
+    reviewed, edited = state(r.id, digest)
+    return RuleOut(
+        id=r.id,
+        condition=r.condition,
+        outcome=r.outcome,
+        priority=r.priority,
+        summary=logic.summarize(rule_set, r.condition),
+        content_hash=digest,
+        source_clause=r.source_clause,
+        clause=clause_of(r.source_clause),
+        reviewed=reviewed,
+        edited=edited,
+    )
+
+
+def _question_out(
+    q: Question, rule_set: RuleSet, facts: dict[str, Fact], state: Any, clause_of: Any
+) -> QuestionOut:
+    fact = facts[q.fact_id]
+    digest = content_hash(q)
+    reviewed, edited = state(q.id, digest)
+    return QuestionOut(
+        id=q.id,
+        text=q.text,
+        order=q.order,
+        fact_id=q.fact_id,
+        fact_name=fact.name,
+        answer_type=logic.ANSWER_TYPES[fact.type],
+        unit=fact.unit,
+        valid_range=fact.valid_range,
+        options=list(fact.options),
+        trigger=q.trigger,
+        trigger_summary=logic.summarize(rule_set, q.trigger) if q.trigger else None,
+        content_hash=digest,
+        source_clause=q.source_clause,
+        clause=clause_of(q.source_clause),
+        reviewed=reviewed,
+        edited=edited,
+    )
+
+
 def build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion) -> RuleSetOut:
     rule_set = logic.load(version.rule_set)
     by_span = {(c.char_start, c.char_end): c for c in Clause.objects.filter(attempt=attempt)}
     asked = {q.fact_id for q in rule_set.questions}
+    marks = dict(ReviewMark.objects.filter(version=version).values_list("item_id", "reviewed_hash"))
+
+    def state(item_id: str, current: str) -> tuple[bool, bool]:
+        mark = marks.get(item_id)
+        return mark == current, mark is not None and mark != current
 
     def clause_of(source: SourceClause) -> ClauseRef | None:
         found = by_span.get((source.char_start, source.char_end))
         return ClauseRef(id=str(found.pk), label=f"C{found.label}") if found else None
 
     facts_by_id = {f.id: f for f in rule_set.facts}
+    rules = [_rule_out(r, rule_set, state, clause_of) for r in rule_set.rules]
+    questions = [
+        _question_out(q, rule_set, facts_by_id, state, clause_of)
+        for q in logic.questions_ordered(rule_set)
+    ]
     return RuleSetOut(
         upload_id=str(upload.pk),
         version_id=str(version.pk),
         version_status=version.status,
-        editable=version.status == VersionStatus.DRAFT,
+        editable=version.status in EDITABLE,
         facts=[
             FactOut(
                 id=f.id,
@@ -143,38 +219,12 @@ def build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion) 
             )
             for f in rule_set.facts
         ],
-        rules=[
-            RuleOut(
-                id=r.id,
-                condition=r.condition,
-                outcome=r.outcome,
-                priority=r.priority,
-                summary=logic.summarize(rule_set, r.condition),
-                content_hash=content_hash(r),
-                source_clause=r.source_clause,
-                clause=clause_of(r.source_clause),
-            )
-            for r in rule_set.rules
-        ],
-        questions=[
-            QuestionOut(
-                id=q.id,
-                text=q.text,
-                order=q.order,
-                fact_id=q.fact_id,
-                fact_name=facts_by_id[q.fact_id].name,
-                answer_type=logic.ANSWER_TYPES[facts_by_id[q.fact_id].type],
-                unit=facts_by_id[q.fact_id].unit,
-                valid_range=facts_by_id[q.fact_id].valid_range,
-                options=list(facts_by_id[q.fact_id].options),
-                trigger=q.trigger,
-                trigger_summary=logic.summarize(rule_set, q.trigger) if q.trigger else None,
-                content_hash=content_hash(q),
-                source_clause=q.source_clause,
-                clause=clause_of(q.source_clause),
-            )
-            for q in logic.questions_ordered(rule_set)
-        ],
+        rules=rules,
+        questions=questions,
+        review=ReviewSummary(
+            reviewed=sum(x.reviewed for x in rules) + sum(x.reviewed for x in questions),
+            total=len(rules) + len(questions),
+        ),
     )
 
 
@@ -197,8 +247,8 @@ def read_model(upload_id: str) -> RuleSetOut:
 
 def editable(upload_id: str) -> tuple[PolicyUpload, UploadAttempt, PolicyVersion, RuleSet]:
     upload, attempt, version, _text_ = _locked(upload_id)
-    if version.status != VersionStatus.DRAFT:
-        raise validation_error("Only a draft can be edited")
+    if version.status not in EDITABLE:
+        raise validation_error("Only a draft or a version in review can be edited")
     return upload, attempt, version, logic.load(version.rule_set)
 
 

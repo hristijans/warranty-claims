@@ -124,3 +124,26 @@ class Clause(models.Model):
 
     def __str__(self) -> str:
         return f"C{self.label}"
+
+
+class ReviewMark(models.Model):
+    """An Admin's "reviewed" mark on one Rule or Question, stored as the content hash it covered.
+
+    Reviewed is never a flag: it is derived by comparing `reviewed_hash` with the item's
+    current hash, so an edit can never leave a stale mark standing.
+    """
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="marks")
+    item_id = models.CharField(max_length=64)
+    kind = models.CharField(max_length=16)  # "rule" or "question"
+    reviewed_hash = models.CharField(max_length=64)
+    marked_by = models.CharField(max_length=64)
+    marked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["version", "item_id"], name="review_mark_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"ReviewMark {self.item_id}"
