@@ -94,4 +94,36 @@ describe('Rule set editor in a real browser', () => {
     const page = document.scrollingElement!
     expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
   })
+
+  it('lays a guidance row out side by side with the Guidance label and no checkbox', async () => {
+    const text = 'Alpha one '.repeat(60)
+    const clauses = [{ id: '1', label: 'C1', page: 1, char_start: 0, char_end: 9, text, link_count: 1, linked: [{ kind: 'guidance', id: '9' }], guidance: true }]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (req: Request) => {
+        const path = new URL(req.url).pathname
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
+        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 } })
+        return reply({ document_id: '5', editable: true, clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
+      }),
+    )
+    setActivePinia(createPinia())
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/policies/:id', component: PolicySourceView }] })
+    await router.push('/policies/1')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp(PolicySourceView)
+    app.use(PrimeVue, primeVueOptions).use(router).mount(host)
+    await vi.waitFor(() => expect([...host!.querySelectorAll('[role=tab]')].length).toBeGreaterThan(2))
+    ;[...host.querySelectorAll<HTMLElement>('[role=tab]')].find((t) => t.textContent?.trim() === 'Review')!.click()
+    await vi.waitFor(() => expect(host!.querySelector('article[aria-label="Guidance C1"] .item')).toBeTruthy())
+    const row = host.querySelector('article[aria-label="Guidance C1"]')!
+    const source = row.querySelector('.source')!.getBoundingClientRect()
+    const item = row.querySelector('.item')!.getBoundingClientRect()
+    expect(item.left).toBeGreaterThanOrEqual(source.right - 1)
+    expect(row.querySelector('input[type=checkbox]')).toBeNull()
+    expect(row.querySelector('.excerpt')!.getBoundingClientRect().height).toBeLessThanOrEqual(12 * 16 + 1)
+    const page = document.scrollingElement!
+    expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
+  })
 })

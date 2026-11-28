@@ -46,7 +46,7 @@ def page_of(page_offsets: list[int], char_start: int) -> int:
 
 @dataclass(frozen=True)
 class Link:
-    kind: str  # "rule" or "question"
+    kind: str  # "rule", "question" or "guidance"
     id: str
     char_start: int
     char_end: int
@@ -80,3 +80,13 @@ def links_to(links: list[Link], span_start: int, span_end: int) -> list[Link]:
         if (x.char_start < span_end and x.char_end > span_start)
         or (x.char_start == x.char_end and span_start <= x.char_start <= span_end)
     ]
+
+
+def things(links: list[Link]) -> str:
+    """Plural nouns of the kinds linked, for "In use by {count} {things}"."""
+    names = [
+        n
+        for n, kind in (("rules", "rule"), ("questions", "question"), ("guidance", "guidance"))
+        if any(x.kind == kind for x in links)
+    ]
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 2 else names)

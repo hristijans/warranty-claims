@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { json, mountApp, stubApi, type Handler } from '@/test-utils'
 
 const clause = (id: string, n: number, text: string, start: number) => ({
-  id, label: `C${n}`, page: 1, char_start: start, char_end: start + text.length, text, link_count: 0, linked: [],
+  id, label: `C${n}`, page: 1, char_start: start, char_end: start + text.length, text, link_count: 0, linked: [], guidance: false,
 })
 const CLAUSES = [clause('11', 1, 'Alpha clause one.', 0), clause('12', 2, 'Beta clause two.', 20)]
 const source = {
   ok: true,
   result: {
     document_id: '5',
+    editable: true,
     clauses: CLAUSES,
     upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' },
   },
@@ -741,6 +742,62 @@ describe('Rule set editor', () => {
       expect(keys).toHaveLength(2)
       expect(keys[0]).toBe(keys[1])
       expect(wrapper.get('[aria-label="Review"]').text()).toContain('1 of 1 reviewed')
+    })
+
+    it('lists a kept clause as a guidance row with no checkbox, Edit or count, and removes it after confirmation', async () => {
+      const kept = { ...CLAUSES[1], guidance: true, link_count: 1, linked: [{ kind: 'guidance', id: '9' }] }
+      const after = { ...source, result: { ...source.result, clauses: [CLAUSES[0], CLAUSES[1]] } }
+      let removed = false
+      const { wrapper, calls } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, removed ? after : { ...source, result: { ...source.result, clauses: [CLAUSES[0], kept] } }),
+        'GET /api/policy-uploads/1/rule-set': () => json(200, withMarks(0, 1)),
+        'DELETE /api/policy-uploads/1/clauses/12/guidance': () => ((removed = true), json(200, after)),
+      })
+      await click(wrapper, 'Review')
+      const row = wrapper.get('[aria-label="Guidance C2"]')
+      expect(row.get('.source').text()).toContain('Beta clause two.')
+      expect(row.get('.item').text()).toContain('Guidance')
+      expect(row.find('input[type=checkbox]').exists()).toBe(false)
+      expect(button(row as unknown as VueWrapper, 'Edit')).toBeUndefined()
+      expect(wrapper.get('[aria-label="Review"]').text()).toContain('0 of 1 reviewed')
+      await wrapper.get('button[aria-label="Remove guidance C2"]').trigger('click')
+      await flushPromises()
+      const dialog = wrapper.get('[role=dialog]')
+      expect(dialog.text()).toContain('C2, page 1')
+      expect(dialog.text()).toContain('Technicians will no longer see this wording.')
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+      await dialog.findAll('button').find((b) => b.text() === 'Remove')!.trigger('click')
+      await flushPromises()
+      const del = calls.find((c) => c.method === 'DELETE')!
+      expect(del.headers.get('Idempotency-Key')).toBeTruthy()
+      expect(wrapper.find('[aria-label="Guidance C2"]').exists()).toBe(false)
+    })
+
+    it('keeps the row and shows the reason when removing guidance is refused', async () => {
+      const kept = { ...CLAUSES[1], guidance: true, link_count: 1, linked: [{ kind: 'guidance', id: '9' }] }
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, { ...source, result: { ...source.result, clauses: [CLAUSES[0], kept] } }),
+        'GET /api/policy-uploads/1/rule-set': () => json(200, withMarks(0, 1)),
+        'DELETE /api/policy-uploads/1/clauses/12/guidance': () => err(422, 'Validation', 'Only a draft or a version in review can be edited'),
+      })
+      await click(wrapper, 'Review')
+      await wrapper.get('button[aria-label="Remove guidance C2"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[role=dialog]').findAll('button').find((b) => b.text() === 'Remove')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[role=dialog]').text()).toContain('Only a draft or a version in review can be edited')
+      expect(wrapper.find('[aria-label="Guidance C2"]').exists()).toBe(true)
+    })
+
+    it('shows guidance rows read-only without Remove when the version is not editable', async () => {
+      const kept = { ...CLAUSES[1], guidance: true, link_count: 1, linked: [{ kind: 'guidance', id: '9' }] }
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, { ...source, result: { ...source.result, clauses: [CLAUSES[0], kept] } }),
+        'GET /api/policy-uploads/1/rule-set': () => json(200, withMarks(0, 1, { editable: false, version_status: 'approved' })),
+      })
+      await click(wrapper, 'Review')
+      expect(wrapper.get('[aria-label="Guidance C2"]').text()).toContain('Guidance')
+      expect(wrapper.find('button[aria-label="Remove guidance C2"]').exists()).toBe(false)
     })
 
     it('shows rows read-only with no checkbox or Edit when the version is not editable', async () => {

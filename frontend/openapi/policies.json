@@ -1673,6 +1673,191 @@
           }
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/clauses/{clause_id}/guidance": {
+      "post": {
+        "operationId": "policies_guidance_api_keep_guidance",
+        "summary": "Keep Guidance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "clause_id",
+            "schema": {
+              "title": "Clause Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "policies_guidance_api_remove_guidance",
+        "summary": "Remove Guidance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "clause_id",
+            "schema": {
+              "title": "Clause Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/guidance": {
+      "get": {
+        "operationId": "policies_guidance_api_list_guidance",
+        "summary": "List Guidance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuidanceEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2050,6 +2235,10 @@
             },
             "title": "Linked",
             "type": "array"
+          },
+          "guidance": {
+            "title": "Guidance",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2060,7 +2249,8 @@
           "char_end",
           "text",
           "link_count",
-          "linked"
+          "linked",
+          "guidance"
         ],
         "title": "ClauseOut",
         "type": "object"
@@ -2070,7 +2260,8 @@
           "kind": {
             "enum": [
               "rule",
-              "question"
+              "question",
+              "guidance"
             ],
             "title": "Kind",
             "type": "string"
@@ -2114,6 +2305,10 @@
             "title": "Document Id",
             "type": "string"
           },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
           "clauses": {
             "items": {
               "$ref": "#/components/schemas/ClauseOut"
@@ -2125,6 +2320,7 @@
         "required": [
           "upload",
           "document_id",
+          "editable",
           "clauses"
         ],
         "title": "SourceOut",
@@ -3605,6 +3801,73 @@
           "expected_hash"
         ],
         "title": "MarkIn",
+        "type": "object"
+      },
+      "GuidanceEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/GuidanceList"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "GuidanceEnvelope",
+        "type": "object"
+      },
+      "GuidanceList": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "guidance": {
+            "items": {
+              "$ref": "#/components/schemas/GuidanceOut"
+            },
+            "title": "Guidance",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "guidance"
+        ],
+        "title": "GuidanceList",
+        "type": "object"
+      },
+      "GuidanceOut": {
+        "properties": {
+          "clause_id": {
+            "title": "Clause Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clause_id",
+          "label",
+          "page",
+          "text"
+        ],
+        "title": "GuidanceOut",
         "type": "object"
       }
     }

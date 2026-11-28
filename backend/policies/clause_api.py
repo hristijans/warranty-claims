@@ -11,7 +11,16 @@ from commands.service import CommandContext, register_command, run_command
 
 from . import clauses as logic
 from .common import UploadOut, _parse_id, _upload_out
-from .models import AttemptStatus, Clause, PolicyUpload, PolicyVersion, UploadAttempt, UploadStatus
+from .models import (
+    AttemptStatus,
+    Clause,
+    GuidanceText,
+    PolicyUpload,
+    PolicyVersion,
+    UploadAttempt,
+    UploadStatus,
+    VersionStatus,
+)
 
 router = Router()
 _admin = require_role(ROLE_ADMIN)
@@ -21,7 +30,7 @@ CLAUSE_MERGE = register_command("clause.merge")
 
 
 class LinkedItem(Schema):
-    kind: Literal["rule", "question"]
+    kind: Literal["rule", "question", "guidance"]
     id: str
 
 
@@ -34,11 +43,13 @@ class ClauseOut(Schema):
     text: str
     link_count: int
     linked: list[LinkedItem]
+    guidance: bool
 
 
 class SourceOut(Schema):
     upload: UploadOut
     document_id: str
+    editable: bool
     clauses: list[ClauseOut]
 
 
@@ -84,10 +95,19 @@ def _ensure_clauses(attempt: UploadAttempt, text: str) -> None:
     locked.save(update_fields=["next_clause_label"])
 
 
+def _links(version: PolicyVersion, upload: PolicyUpload) -> list[logic.Link]:
+    """Everything that cites the document: Rules, Questions and kept Guidance Text."""
+    kept = [
+        logic.Link("guidance", str(g.pk), g.char_start, g.char_end)
+        for g in GuidanceText.objects.filter(version=version, document_id=str(upload.pk))
+    ]
+    return [*logic.links_in(version.rule_set, upload.pk), *kept]
+
+
 def _build(
     upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion, text: str
 ) -> SourceOut:
-    links = logic.links_in(version.rule_set, upload.pk)
+    links = _links(version, upload)
     out: list[ClauseOut] = []
     for clause in Clause.objects.filter(attempt=attempt).order_by("char_start"):
         mine = logic.links_to(links, clause.char_start, clause.char_end)
@@ -100,10 +120,16 @@ def _build(
                 char_end=clause.char_end,
                 text=text[clause.char_start : clause.char_end],
                 link_count=len(mine),
+                guidance=any(x.kind == "guidance" for x in mine),
                 linked=[LinkedItem(kind=x.kind, id=x.id) for x in mine],  # type: ignore[arg-type]
             )
         )
-    return SourceOut(upload=_upload_out(upload), document_id=str(upload.pk), clauses=out)
+    return SourceOut(
+        upload=_upload_out(upload),
+        document_id=str(upload.pk),
+        editable=version.status in (VersionStatus.DRAFT, VersionStatus.IN_REVIEW),
+        clauses=out,
+    )
 
 
 @router.get(
@@ -127,11 +153,12 @@ def get_source(request: HttpRequest, upload_id: str) -> dict[str, Any]:
         return {"ok": True, "result": _build(upload, attempt, version, text)}
 
 
-def _in_use(count: int) -> CommandError:
+def _in_use(found: list[logic.Link]) -> CommandError:
+    things = logic.things(found)
     return CommandError(
         ErrorCode.IN_USE,
-        f"In use by {count} rules and questions",
-        InUseDetails(count=count, things="rules and questions"),
+        f"In use by {len(found)} {things}",
+        InUseDetails(count=len(found), things=things),
     )
 
 
@@ -186,10 +213,9 @@ def split_clause(
     def handle(ctx: CommandContext) -> SourceOut:
         upload, attempt, version, text = _locked(upload_id)
         clause = _clause(attempt, clause_id)
-        links = logic.links_in(version.rule_set, upload.pk)
-        count = len(logic.links_to(links, clause.char_start, clause.char_end))
-        if count:
-            raise _in_use(count)
+        found = logic.links_to(_links(version, upload), clause.char_start, clause.char_end)
+        if found:
+            raise _in_use(found)
         offset = payload.offset
         if not clause.char_start < offset < clause.char_end:
             raise validation_error("Cannot split at the start or end of a clause", "offset")
@@ -242,12 +268,12 @@ def merge_with_next(
         )
         if following is None:
             raise validation_error("There is no next clause to merge with")
-        links = logic.links_in(version.rule_set, upload.pk)
-        count = len(logic.links_to(links, clause.char_start, clause.char_end)) + len(
-            logic.links_to(links, following.char_start, following.char_end)
+        links = _links(version, upload)
+        found = logic.links_to(links, clause.char_start, clause.char_end) + logic.links_to(
+            links, following.char_start, following.char_end
         )
-        if count:
-            raise _in_use(count)
+        if found:
+            raise _in_use(found)
         before = {"first": _span_dict(clause), "second": _span_dict(following)}
         clause.char_end = following.char_end
         following.delete()

@@ -3,7 +3,7 @@ import Button from 'primevue/button'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { getSource, inUse, mergeWithNext, newIdempotencyKey, splitClause, type PolicySource } from '@/api/policies'
+import { getSource, inUse, keepGuidance, mergeWithNext, newIdempotencyKey, splitClause, type PolicySource } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -39,7 +39,11 @@ onMounted(load)
 // Rules add and remove links, so the clause list is read again without a loading state.
 async function refreshSource() {
   const res = await getSource(uploadId)
-  if (res.ok) source.value = res.result
+  if (res.ok) {
+    source.value = res.result
+    attempt = null // an earlier key must not replay a stale answer for the new state
+    caret.value = null
+  }
 }
 
 const selectedId = ref<string>()
@@ -78,7 +82,15 @@ function recordCaret(clauseId: string) {
   caret.value = clause.char_start + Array.from(range.toString()).length
 }
 
-const inUseMessage = (count: number) => `In use by ${count} rules and questions. Unlink them first.`
+const KIND_PLURAL = { rule: 'rules', question: 'questions', guidance: 'guidance' } as const
+// Names what is linked, in the same words the server uses.
+function thingsOf(...clauses: { linked: { kind: keyof typeof KIND_PLURAL }[] }[]) {
+  const kinds = (['rule', 'question', 'guidance'] as const).filter((k) => clauses.some((c) => c.linked.some((l) => l.kind === k)))
+  const names = kinds.map((k) => KIND_PLURAL[k])
+  return names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(' and ')
+}
+const inUseMessage = (count: number, things = 'rules and questions') =>
+  `In use by ${count} ${things || 'rules and questions'}. ${things === 'guidance' ? 'Remove the guidance on the Review tab first.' : 'Unlink them first.'}`
 let attempt: { sig: string; key: string } | null = null
 
 async function run(sig: string, call: (key: string) => ReturnType<typeof mergeWithNext>) {
@@ -98,7 +110,7 @@ async function run(sig: string, call: (key: string) => ReturnType<typeof mergeWi
   const used = inUse(res.error)
   if (used) {
     attempt = null
-    notice.value = inUseMessage(used.count)
+    notice.value = inUseMessage(used.count, used.things)
   } else {
     if (res.error.code !== 'Transient') attempt = null
     failure.value = res.error.message
@@ -114,12 +126,17 @@ async function run(sig: string, call: (key: string) => ReturnType<typeof mergeWi
   }
 }
 
+function keep() {
+  const clause = selected.value
+  if (!clause || clause.guidance) return
+  void run(`keep|${clause.id}`, (key) => keepGuidance(uploadId, clause.id, key))
+}
 function split() {
   const clause = selected.value
   const at = caret.value
   if (!clause || at === null) return
   // The count is known before the call, so a linked clause is refused without asking the server.
-  if (clause.link_count > 0) return void (notice.value = inUseMessage(clause.link_count))
+  if (clause.link_count > 0) return void (notice.value = inUseMessage(clause.link_count, thingsOf(clause)))
   void run(`split|${clause.id}|${at}`, (key) => splitClause(uploadId, clause.id, at, key))
 }
 function merge() {
@@ -127,7 +144,7 @@ function merge() {
   if (!clause || !hasNext.value) return
   const next = clauses.value[selectedIndex.value + 1]!
   const count = clause.link_count + next.link_count
-  if (count > 0) return void (notice.value = inUseMessage(count))
+  if (count > 0) return void (notice.value = inUseMessage(count, thingsOf(clause, next)))
   void run(`merge|${clause.id}`, (key) => mergeWithNext(uploadId, clause.id, key))
 }
 </script>
@@ -160,6 +177,7 @@ function merge() {
               <button type="button" class="clause-head" @click="select(c.id)">
                 <span class="mono">{{ c.label }}</span>
                 <span class="mono">p. {{ c.page }}</span>
+                <span v-if="c.guidance" class="tag">Guidance</span>
                 <span v-if="c.link_count" class="links">{{ c.link_count }} linked</span>
               </button>
               <p
@@ -179,8 +197,9 @@ function merge() {
                   @click="split"
                 />
                 <Button label="Merge with next" severity="secondary" size="small" :disabled="busy || !hasNext" @click="merge" />
-                <ul v-if="c.linked.length" class="linked" aria-label="Linked rules and questions">
-                  <li v-for="l in c.linked" :key="`${l.kind}-${l.id}`">{{ l.kind === 'rule' ? 'Rule' : 'Question' }} {{ l.id }}</li>
+                <Button v-if="!c.guidance && source?.editable" label="Keep as guidance" severity="secondary" size="small" :disabled="busy" @click="keep" />
+                <ul v-if="c.linked.length" class="linked" aria-label="Linked rules, questions and guidance">
+                  <li v-for="l in c.linked" :key="`${l.kind}-${l.id}`">{{ l.kind === 'guidance' ? 'Guidance' : `${l.kind === 'rule' ? 'Rule' : 'Question'} ${l.id}` }}</li>
                 </ul>
               </div>
             </li>
@@ -256,6 +275,12 @@ function merge() {
   align-items: center;
   gap: var(--p-graphite-spacing-2);
   margin-top: var(--p-graphite-spacing-2);
+}
+.tag {
+  padding: 0 var(--p-graphite-spacing-2);
+  border: 1px solid var(--p-graphite-border);
+  border-radius: var(--p-graphite-radii-sm);
+  color: var(--p-graphite-muted);
 }
 .linked {
   margin: 0;

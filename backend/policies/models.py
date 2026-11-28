@@ -147,3 +147,25 @@ class ReviewMark(models.Model):
 
     def __str__(self) -> str:
         return f"ReviewMark {self.item_id}"
+
+
+class GuidanceText(models.Model):
+    """A clause kept as wording for technicians. Only the source span is stored; the text is
+    always read from the clause, and it is never part of the Rule Set the engine sees."""
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="guidance")
+    document_id = models.CharField(max_length=64)
+    char_start = models.PositiveIntegerField()
+    char_end = models.PositiveIntegerField()
+    created_by = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["version", "char_start", "char_end"], name="guidance_text_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"GuidanceText {self.char_start}-{self.char_end}"

@@ -13,12 +13,14 @@ const clause = (id: string, n: number, text: string, start: number, over: Record
   text,
   link_count: 0,
   linked: [],
+  guidance: false,
   ...over,
 })
 const source = (clauses: unknown[]) => ({
   ok: true,
   result: {
     document_id: '5',
+    editable: true,
     clauses,
     upload: {
       id: '1',
@@ -210,4 +212,51 @@ describe('PolicySourceView', () => {
     await click(wrapper, 'Merge with next')
     expect(wrapper.findAll('.clause')).toHaveLength(1)
   })
+  describe('guidance', () => {
+    const KEPT = clause('12', 2, 'Beta clause two.', 20, { guidance: true, link_count: 1, linked: [{ kind: 'guidance', id: '9' }] })
+
+    it('tags a kept clause and keeps a clause as guidance with one idempotent call', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A, B])),
+        'POST /api/policy-uploads/1/clauses/12/guidance': () => json(200, source([A, KEPT])),
+      })
+      expect(wrapper.find('.tag').exists()).toBe(false)
+      await wrapper.findAll('.clause-head')[1]!.trigger('click')
+      await click(wrapper, 'Keep as guidance')
+      const post = calls.find((c) => c.method === 'POST')!
+      expect(post.headers.get('Idempotency-Key')).toBeTruthy()
+      expect(wrapper.get('.tag').text()).toBe('Guidance')
+      expect(wrapper.findAll('.linked li').map((l) => l.text())).toEqual(['Guidance'])
+      expect(button(wrapper, 'Keep as guidance')).toBeUndefined()
+    })
+
+    it('refuses a split on a guidance clause with wording that names guidance', async () => {
+      const { wrapper, calls } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, source([A, KEPT])) })
+      await wrapper.findAll('.clause-head')[1]!.trigger('click')
+      await placeCaret(wrapper, 1, 4)
+      await click(wrapper, 'Split here')
+      expect(wrapper.text()).toContain('In use by 1 guidance. Remove the guidance on the Review tab first.')
+      expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    })
+
+    it('does not offer Keep as guidance on a version that cannot be edited', async () => {
+      const locked = { ...source([A, B]), result: { ...source([A, B]).result, editable: false } }
+      const { wrapper } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, locked) })
+      await wrapper.findAll('.clause-head')[1]!.trigger('click')
+      expect(button(wrapper, 'Keep as guidance')).toBeUndefined()
+      expect(button(wrapper, 'Split here')).toBeTruthy()
+    })
+
+    it('shows the failure banner when keeping is refused', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A, B])),
+        'POST /api/policy-uploads/1/clauses/12/guidance': () => err(422, 'Validation', 'Only a draft or a version in review can be edited'),
+        'GET /api/policy-uploads/1/rule-set': () => err(404, 'NotFound', 'x'),
+      })
+      await wrapper.findAll('.clause-head')[1]!.trigger('click')
+      await click(wrapper, 'Keep as guidance')
+      expect(wrapper.text()).toContain('Only a draft or a version in review can be edited')
+    })
+  })
+
 })

@@ -172,3 +172,17 @@ export const clearReviewed = (uploadId: string, itemId: string, key: string) =>
       params: { path: { ...at(uploadId), item_id: itemId }, header: header(key) },
     }),
   )
+
+export const keepGuidance = (uploadId: string, clauseId: string, key: string) =>
+  settle<PolicySource>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/clauses/{clause_id}/guidance', {
+      params: { path: { upload_id: uploadId, clause_id: clauseId }, header: header(key) },
+    }),
+  )
+
+export const removeGuidance = (uploadId: string, clauseId: string, key: string) =>
+  settle<PolicySource>(
+    policiesClient.DELETE('/api/policy-uploads/{upload_id}/clauses/{clause_id}/guidance', {
+      params: { path: { upload_id: uploadId, clause_id: clauseId }, header: header(key) },
+    }),
+  )

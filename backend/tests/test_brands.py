@@ -376,6 +376,8 @@ POLICY_COMMANDS = {
     "rule.delete",
     "review.mark",
     "review.clear",
+    "guidance.keep",
+    "guidance.remove",
     "question.create",
     "question.update",
     "question.delete",

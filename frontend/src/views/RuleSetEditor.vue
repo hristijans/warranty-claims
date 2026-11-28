@@ -108,7 +108,7 @@ function updated(next: RuleSet) {
         />
       </div>
       <div v-show="tab === 'review'" role="tabpanel">
-        <ReviewView :upload-id="uploadId" :rule-set="ruleSet" :clauses="clauses" @updated="updated" @stale="stale" />
+        <ReviewView :upload-id="uploadId" :rule-set="ruleSet" :clauses="clauses" @updated="updated" @stale="stale" @changed="emit('changed')" />
       </div>
     </template>
   </div>
