@@ -3,11 +3,12 @@ import Button from 'primevue/button'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { getSource, inUse, keepGuidance, mergeWithNext, newIdempotencyKey, splitClause, type PolicySource } from '@/api/policies'
+import { getSource, inUse, keepGuidance, saveDraft, mergeWithNext, newIdempotencyKey, splitClause, type PolicySource } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
+import { isStale } from './editorSave'
 import RuleSetEditor from './RuleSetEditor.vue'
 
 const route = useRoute()
@@ -35,6 +36,46 @@ async function load() {
   loading.value = false
 }
 onMounted(load)
+
+// Save draft only moves the status (review work is saved row by row), then leaves for the list.
+const saving = ref(false)
+const saveError = ref<string>()
+const saveStale = ref(false)
+let saveKey = ''
+let saveKeyFor = ''
+const VERSION_LABEL = { in_review: 'In review', approved: 'Active', archived: 'Archived' } as const
+const badge = computed(() => VERSION_LABEL[source.value?.upload.version_status as keyof typeof VERSION_LABEL] ?? 'Ready for review')
+async function save() {
+  if (saving.value || !source.value) return
+  const expected = source.value.upload.version_status ?? 'draft'
+  if (!saveKey || saveKeyFor !== expected) {
+    saveKey = newIdempotencyKey()
+    saveKeyFor = expected
+  }
+  saving.value = true
+  saveError.value = undefined
+  saveStale.value = false
+  const res = await saveDraft(uploadId, expected, saveKey)
+  saving.value = false
+  if (res.ok) {
+    saveKey = ''
+    // The user may have moved on while the call was running: only leave if still on this policy.
+    if (router.currentRoute.value.path === `/policies/${uploadId}`) void router.push('/policies')
+    return
+  }
+  // A refused status (changed or no longer editable elsewhere) is fixed by reading it again.
+  if (isStale(res.error) || res.error.code === 'Validation') {
+    saveKey = ''
+    saveStale.value = true
+  }
+  saveError.value = res.error.message
+}
+async function refreshAll() {
+  saveError.value = undefined
+  saveStale.value = false
+  saveKey = ''
+  await refreshSource()
+}
 
 // Rules add and remove links, so the clause list is read again without a loading state.
 async function refreshSource() {
@@ -158,8 +199,12 @@ function merge() {
       <header class="head">
         <h1>{{ source.upload.brand.name }}</h1>
         <span class="types">{{ source.upload.battery_types.map((t) => t.name).join(', ') }}</span>
-        <StatusBadge status="Ready for review" />
+        <StatusBadge :status="badge" />
+        <Button v-if="source.editable" class="save-draft" :label="saving ? 'Saving...' : 'Save draft'" severity="secondary" size="small" :disabled="saving" :aria-busy="saving" @click="save" />
       </header>
+
+      <Banner v-if="saveError && saveStale" variant="warning" :message="saveError" :action="{ label: 'Refresh' }" @action="refreshAll" />
+      <Banner v-else-if="saveError" variant="danger" :message="saveError" :action="{ label: 'Retry' }" @action="save" />
 
       <div class="split">
         <section class="panel" aria-label="Policy source">
@@ -221,6 +266,9 @@ function merge() {
   display: flex;
   align-items: baseline;
   gap: var(--p-graphite-spacing-3);
+}
+.save-draft {
+  margin-left: auto;
 }
 .types,
 .muted {

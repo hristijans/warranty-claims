@@ -4,7 +4,14 @@ from ninja import Schema
 
 from commands.errors import validation_error
 
-from .models import FailureReason, PolicyUpload, UploadAttempt, UploadStatus
+from .models import (
+    FailureReason,
+    PolicyUpload,
+    PolicyVersion,
+    UploadAttempt,
+    UploadStatus,
+    VersionStatus,
+)
 
 
 class NamedRef(Schema):
@@ -33,6 +40,7 @@ class UploadOut(Schema):
     failure_reason: str | None
     failure_message: str | None
     openable: bool
+    version_status: str | None
     created_at: str
     attempts: list[AttemptOut]
 
@@ -65,6 +73,9 @@ def _attempt_out(attempt: UploadAttempt) -> AttemptOut:
 
 def _upload_out(upload: PolicyUpload) -> UploadOut:
     attempts = list(upload.attempts.order_by("-number"))
+    version_status = (
+        PolicyVersion.objects.filter(upload=upload).values_list("status", flat=True).first()
+    )
     latest = attempts[0]
     reason, message = _reason(latest)
     return UploadOut(
@@ -78,7 +89,9 @@ def _upload_out(upload: PolicyUpload) -> UploadOut:
         status=upload.status,
         failure_reason=reason,
         failure_message=message,
-        openable=upload.status == UploadStatus.READY_FOR_REVIEW,
+        openable=upload.status == UploadStatus.READY_FOR_REVIEW
+        and version_status in (VersionStatus.DRAFT, VersionStatus.IN_REVIEW),
+        version_status=version_status,
         created_at=upload.created_at.isoformat(),
         attempts=[_attempt_out(a) for a in attempts],
     )

@@ -217,3 +217,11 @@ export const acknowledgeFinding = (uploadId: string, findingId: string, key: str
       params: { path: { ...at(uploadId), finding_id: findingId }, header: header(key) },
     }),
   )
+
+export const saveDraft = (uploadId: string, expectedStatus: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/save-draft', {
+      body: { expected_status: expectedStatus },
+      params: { path: at(uploadId), header: header(key) },
+    }),
+  )

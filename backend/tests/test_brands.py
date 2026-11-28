@@ -382,6 +382,7 @@ POLICY_COMMANDS = {
     "worklist.resolve",
     "worklist.reopen",
     "finding.acknowledge",
+    "policy.save_draft",
     "question.create",
     "question.update",
     "question.delete",

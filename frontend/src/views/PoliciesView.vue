@@ -11,6 +11,12 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { EMPTY_STATES, type PolicyStatus } from '@/components/types'
 
 const POLL_MS = 3000
+const VERSION: Record<string, PolicyStatus> = {
+  draft: 'Ready for review',
+  in_review: 'In review',
+  approved: 'Active',
+  archived: 'Archived',
+}
 const STATUS: Record<string, PolicyStatus> = {
   ingesting: 'Ingesting',
   ready_for_review: 'Ready for review',
@@ -74,6 +80,7 @@ const rows = computed(() =>
     types: u.battery_types.map((t) => t.name).join(', '),
     file_name: u.file_name,
     status: u.status,
+    version_status: u.version_status ?? '',
     created_at: u.created_at,
     failure_message: u.failure_message ?? '',
   })),
@@ -82,7 +89,8 @@ const formatTime = (iso: string) => {
   const t = new Date(iso)
   return Number.isNaN(t.getTime()) ? iso : t.toLocaleString()
 }
-const label = (status: string): PolicyStatus => STATUS[status] ?? 'Ingesting'
+const label = (status: string, version?: string | null): PolicyStatus =>
+  status !== 'ready_for_review' || !version ? (STATUS[status] ?? 'Ingesting') : (VERSION[version] ?? 'Ready for review')
 const goUpload = () => router.push('/policies/upload')
 // Only a policy that finished extracting can be opened.
 const open = (id: string) => {
@@ -168,7 +176,7 @@ async function send() {
 
     <DataTable :columns="columns" :rows="rows" sort-key="created_at" :loading="loading" :error="loadError" @retry="load()" @row-click="open">
       <template #cell-status="{ row }">
-        <StatusBadge :status="label(String(row.status))" />
+        <StatusBadge :status="label(String(row.status), String(row.version_status))" />
         <span v-if="row.status === 'ingestion_failed'" class="fail-note" role="alert" :title="String(row.failure_message)">{{ row.failure_message }}</span>
       </template>
       <template #cell-created_at="{ row }">{{ formatTime(String(row.created_at)) }}</template>

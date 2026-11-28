@@ -27,9 +27,14 @@ const source = (clauses: unknown[]) => ({
       brand: { id: '1', name: 'Yuasa' },
       battery_types: [{ id: '1', name: 'N40' }, { id: '2', name: 'N50' }],
       status: 'ready_for_review',
+      version_status: 'draft',
     },
   },
 })
+const withVersion = (clauses: unknown[], version_status: string, editable = true) => {
+  const s = source(clauses)
+  return { ...s, result: { ...s.result, editable, upload: { ...s.result.upload, version_status } } }
+}
 const A = clause('11', 1, 'Alpha clause one.', 0)
 const B = clause('12', 2, 'Beta clause two.', 20)
 const err = (status: number, code: string, message: string, details: unknown = null) =>
@@ -84,6 +89,103 @@ describe('PolicySourceView', () => {
     expect(wrapper.findAll('.clause-head .mono:last-child').map((h) => h.text())).toEqual(['p. 1', 'p. 1'])
     expect(wrapper.findAll('.clause-text').map((t) => t.text())).toEqual(['Alpha clause one.', 'Beta clause two.'])
     expect(wrapper.find('textarea, [contenteditable]').exists()).toBe(false)
+  })
+
+  describe('save draft', () => {
+    const saved = (status = 'in_review') => json(200, { ok: true, result: { upload_id: '1', version_status: status } })
+
+    it('sends the status it saw, shows Saving... while busy, then goes to the Policies list', async () => {
+      let release: (r: Response) => void = () => {}
+      const { wrapper, router, calls } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A])),
+        'POST /api/policy-uploads/1/save-draft': () => new Promise<Response>((r) => (release = r)) as unknown as Response,
+      })
+      await click(wrapper, 'Save draft')
+      const btn = wrapper.get('.save-draft')
+      expect(btn.text()).toBe('Saving...')
+      expect(btn.attributes('disabled')).toBeDefined()
+      const post = calls.find((c) => c.method === 'POST')!
+      expect(await post.clone().json()).toEqual({ expected_status: 'draft' })
+      expect(post.headers.get('Idempotency-Key')).toBeTruthy()
+      release(saved())
+      await flushPromises()
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/policies'))
+    })
+
+    it('shows the danger banner with Retry, keeps the screen, and retries with the same key', async () => {
+      let n = 0
+      const keys: (string | null)[] = []
+      const { wrapper, router } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A])),
+        'POST /api/policy-uploads/1/save-draft': (req: Request) => {
+          keys.push(req.headers.get('Idempotency-Key'))
+          return n++ === 0 ? err(503, 'Transient', 'Could not save. Try again.') : saved()
+        },
+      })
+      await click(wrapper, 'Save draft')
+      expect(wrapper.get('[role=alert]').text()).toContain('Could not save. Try again.')
+      expect(router.currentRoute.value.path).toBe('/policies/1')
+      expect(wrapper.text()).toContain('Alpha clause one.')
+      await click(wrapper, 'Retry')
+      expect(keys[1]).toBe(keys[0])
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/policies'))
+    })
+
+    it('shows the warning banner with Refresh when the status changed, and Refresh reloads', async () => {
+      let loads = 0
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/source': () => (loads++ === 0 ? json(200, source([A])) : json(200, withVersion([A], 'in_review'))),
+        'POST /api/policy-uploads/1/save-draft': () => err(409, 'StaleBase', 'This policy changed status since you opened it. Refresh to see the latest.'),
+      })
+      await click(wrapper, 'Save draft')
+      expect(wrapper.get('.banner-warning').text()).toContain('changed status')
+      await click(wrapper, 'Refresh')
+      expect(wrapper.find('.banner-warning').exists()).toBe(false)
+      expect(wrapper.get('.status-badge').text()).toBe('In review')
+    })
+
+    it('saves an in-review version again with expected_status in_review', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, withVersion([A], 'in_review')),
+        'POST /api/policy-uploads/1/save-draft': () => saved(),
+      })
+      expect(wrapper.get('.status-badge').text()).toBe('In review')
+      await click(wrapper, 'Save draft')
+      expect(await calls.find((c) => c.method === 'POST')!.clone().json()).toEqual({ expected_status: 'in_review' })
+    })
+
+    it('sends only one request on a double click and does not leave a page the user moved to', async () => {
+      let release: (r: Response) => void = () => {}
+      const { wrapper, router, calls } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A])),
+        'POST /api/policy-uploads/1/save-draft': () => new Promise<Response>((r) => (release = r)) as unknown as Response,
+        'GET /api/policy-uploads/2/source': () => json(200, source([A])),
+      })
+      const b = wrapper.get('.save-draft')
+      await b.trigger('click')
+      await b.trigger('click')
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+      await router.push('/policies/2')
+      release(saved())
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/policies/2')
+    })
+
+    it('a refused status (no longer editable) offers Refresh, not a retry loop', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/source': () => json(200, source([A])),
+        'POST /api/policy-uploads/1/save-draft': () => err(422, 'Validation', 'A version that is approved cannot be saved as a draft'),
+      })
+      await click(wrapper, 'Save draft')
+      expect(wrapper.get('.banner-warning').text()).toContain('approved')
+      expect(wrapper.get('.banner-warning').findAll('button').map((b) => b.text())).toEqual(['Refresh'])
+    })
+
+    it('offers no Save draft on a version that is not editable', async () => {
+      const { wrapper } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, withVersion([A], 'approved', false)) })
+      expect(button(wrapper, 'Save draft')).toBeUndefined()
+      expect(wrapper.get('.status-badge').text()).toBe('Active')
+    })
   })
 
   it('shows the no-source state when the policy is not ready', async () => {
