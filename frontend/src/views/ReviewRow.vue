@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
+import InputText from 'primevue/inputtext'
 import { computed, ref } from 'vue'
 
 import {
   clearReviewed,
+  flagItem,
   markReviewed,
+  setFlagResolved,
   newIdempotencyKey,
   type Clause,
   type FactView,
@@ -16,6 +19,7 @@ import {
 import Banner from '@/components/Banner.vue'
 
 import { isStale } from './editorSave'
+import FlagChip from './FlagChip.vue'
 import QuestionForm from './QuestionForm.vue'
 import RuleForm from './RuleForm.vue'
 import { ANSWER_LABEL, fromCondition } from './ruleDraft'
@@ -74,7 +78,59 @@ async function toggle(on: boolean | undefined) {
   }
 }
 let pendingTarget = false
-const retry = () => toggle(pendingTarget)
+let retryAction: () => unknown = () => toggle(pendingTarget)
+const retry = () => retryAction()
+
+const MAX_NOTE = 300
+const flagging = ref(false)
+const note = ref('')
+const noteError = ref<string>()
+const flags = computed(() => props.item.flags)
+const keys = new Map<string, string>()
+
+/** One flag action at a time across the list. The key stays with the same action until it succeeds or is refused. */
+async function act(sig: string, call: (key: string) => ReturnType<typeof markReviewed>): Promise<boolean> {
+  if (pending.value || props.locked) return false
+  if (!keys.has(sig)) keys.set(sig, newIdempotencyKey())
+  retryAction = () => act(sig, call)
+  pending.value = true
+  emit('busy', true)
+  error.value = noteError.value = undefined
+  const res = await call(keys.get(sig)!)
+  pending.value = false
+  emit('busy', false)
+  if (res.ok) {
+    keys.delete(sig)
+    emit('updated', res.result)
+    return true
+  }
+  if (res.error.code !== 'Transient') keys.delete(sig)
+  if (isStale(res.error)) emit('stale', res.error.message)
+  else {
+    const onNote = flagging.value && res.error.code === 'Validation' && Array.isArray(res.error.details) && res.error.details.some((d) => d.field === 'note')
+    if (onNote) noteError.value = res.error.message
+    else if (res.error.code === 'Validation') emit('stale', res.error.message)
+    else error.value = res.error.message
+  }
+  return false
+}
+
+function cancelFlag() {
+  flagging.value = false
+  keys.clear()
+}
+function startFlag() {
+  keys.clear()
+  note.value = ''
+  noteError.value = undefined
+  flagging.value = true
+}
+async function saveFlag() {
+  const text = note.value.trim()
+  if (!text) return void (noteError.value = 'Enter a note.')
+  if (await act(`flag|${text}`, (key) => flagItem(props.uploadId, props.item.id, text, key))) flagging.value = false
+}
+const resolve = (id: string, resolved: boolean) => act(`${resolved ? 'resolve' : 'reopen'}|${id}`, (key) => setFlagResolved(props.uploadId, id, resolved, key))
 
 function saved(next: RuleSet) {
   editing.value = false
@@ -118,9 +174,37 @@ function staleSave(message: string) {
           <span v-if="item.reviewed" class="mark mark-ok">Reviewed</span>
           <span v-else-if="item.edited" class="mark mark-edited">Edited</span>
           <span v-if="editable && !canEdit" class="muted">The editor cannot show this condition.</span>
+          <Button v-if="editable && !flagging" label="Flag as ambiguous" text size="small" :aria-label="`Flag ${kind} ${item.id} as ambiguous`" :disabled="pending || locked" @click="startFlag" />
           <Button v-if="editable && canEdit" label="Edit" text size="small" :aria-label="`Edit ${kind} ${item.id}`" @click="editing = true" />
         </div>
         <Banner v-if="error" variant="danger" :message="error" :action="{ label: 'Retry' }" @action="retry" />
+
+        <ul v-if="flags.length" class="flags" aria-label="Flags">
+          <li v-for="fl in flags" :key="fl.id" class="flag-line">
+            <FlagChip :resolved="fl.resolved" />
+            <span class="note">{{ fl.note }}</span>
+            <Button
+              v-if="editable"
+              :label="fl.resolved ? 'Reopen' : 'Mark resolved'"
+              text
+              size="small"
+              :disabled="pending || locked"
+              :aria-label="`${fl.resolved ? 'Reopen' : 'Mark resolved'}: ${fl.note}`"
+              @click="resolve(fl.id, !fl.resolved)"
+            />
+          </li>
+        </ul>
+        <form v-if="flagging" class="flag-form" novalidate @submit.prevent="saveFlag">
+          <label class="field"><span>Note</span>
+            <InputText v-model="note" aria-label="Flag note" :maxlength="MAX_NOTE" :invalid="!!noteError" />
+            <small class="muted">{{ note.trim().length }} / {{ MAX_NOTE }}</small>
+            <small v-if="noteError" class="err" role="alert">{{ noteError }}</small>
+          </label>
+          <div class="controls">
+            <Button type="button" label="Cancel" severity="secondary" size="small" :disabled="pending" @click="cancelFlag" />
+            <Button type="submit" :label="pending ? 'Saving...' : 'Save flag'" size="small" :disabled="pending || locked" :aria-busy="pending" />
+          </div>
+        </form>
       </template>
 
       <RuleForm
@@ -202,6 +286,37 @@ function staleSave(message: string) {
 }
 .mark-edited {
   color: var(--p-graphite-warning);
+}
+.flags {
+  list-style: none;
+  margin: var(--p-graphite-spacing-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-graphite-spacing-1);
+}
+.flag-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--p-graphite-spacing-2);
+}
+.note {
+  overflow-wrap: anywhere;
+}
+.flag-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-graphite-spacing-2);
+  margin-top: var(--p-graphite-spacing-2);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-graphite-spacing-1);
+}
+.err {
+  color: var(--p-graphite-danger);
 }
 .muted {
   margin: 0;

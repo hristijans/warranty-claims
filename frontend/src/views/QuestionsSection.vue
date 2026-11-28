@@ -17,6 +17,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 import { isStale } from './editorSave'
+import FlagChip from './FlagChip.vue'
 import QuestionForm from './QuestionForm.vue'
 import { ANSWER_LABEL } from './ruleDraft'
 
@@ -130,7 +131,7 @@ const dialogOpen = computed({
       <tbody>
         <tr v-for="(q, i) in questions" :key="q.id">
           <td class="num mono">{{ i + 1 }}</td>
-          <td class="cut" :title="q.text">{{ q.text }}</td>
+          <td class="cut" :title="q.text">{{ q.text }}<FlagChip v-for="fl in q.flags" :key="fl.id" :resolved="fl.resolved" class="flag" :title="fl.note" /></td>
           <td class="cut">{{ q.fact_name }}</td>
           <td>{{ ANSWER_LABEL[q.answer_type] }}</td>
           <td class="cut muted" :title="q.trigger_summary ?? ''">{{ q.trigger_summary ?? 'Always' }}</td>
@@ -207,6 +208,9 @@ h3 {
   padding: 0;
   color: var(--p-graphite-accent);
   cursor: pointer;
+}
+.flag {
+  margin-left: var(--p-graphite-spacing-2);
 }
 .muted {
   color: var(--p-graphite-muted);

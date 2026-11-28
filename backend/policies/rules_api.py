@@ -10,7 +10,7 @@ from pydantic import Field, ValidationError
 from commands.errors import validation_error
 from commands.service import CommandContext, register_command, run_command
 from engine import Condition, Outcome, Rule, RuleSet, content_hash
-from policies.models import ReviewMark, UploadAttempt
+from policies.models import ReviewMark, UploadAttempt, WorklistItem
 
 from . import editor
 from . import ruleset as logic
@@ -134,6 +134,7 @@ def delete_rule(
         editor.check_unchanged(old, expected_hash)
         rules = tuple(r for r in rule_set.rules if r.id != old.id)
         ReviewMark.objects.filter(version=version, item_id=old.id).delete()
+        WorklistItem.objects.filter(version=version, item_id=old.id, kind="rule").delete()
         editor.save(version, rule_set.model_copy(update={"rules": rules}))
         ctx.audit(target_type="rule", target_id=old.id, before=_dump(old), after=None)
         return editor.build(upload, attempt, version)

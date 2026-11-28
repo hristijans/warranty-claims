@@ -14,7 +14,7 @@ from engine import Condition, Question, RuleSet, content_hash
 from . import editor
 from . import ruleset as logic
 from .editor import ERRORS, IdempotencyKey, RuleSetEnvelope, RuleSetOut
-from .models import ReviewMark, UploadAttempt
+from .models import ReviewMark, UploadAttempt, WorklistItem
 
 router = Router()
 
@@ -187,6 +187,7 @@ def delete_question(
             )
         editor.save(version, _with(rule_set, [q for q in rule_set.questions if q.id != old.id]))
         ReviewMark.objects.filter(version=version, item_id=old.id).delete()
+        WorklistItem.objects.filter(version=version, item_id=old.id, kind="question").delete()
         ctx.audit(target_type="question", target_id=old.id, before=_dump(old), after=None)
         return editor.build(upload, attempt, version)
 

@@ -1,5 +1,6 @@
 """What the Rule Set editor endpoints share: read model, locked draft access, stale-edit check."""
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from django.db import transaction
@@ -32,6 +33,7 @@ from .models import (
     ReviewMark,
     UploadAttempt,
     VersionStatus,
+    WorklistItem,
 )
 
 EDITABLE = (VersionStatus.DRAFT, VersionStatus.IN_REVIEW)
@@ -41,6 +43,7 @@ __all__ = [
     "ERRORS",
     "ClauseRef",
     "FactOut",
+    "FlagOut",
     "IdempotencyKey",
     "QuestionOut",
     "RuleOut",
@@ -84,6 +87,14 @@ class ClauseRef(Schema):
     label: str
 
 
+class FlagOut(Schema):
+    id: str
+    note: str
+    resolved: bool
+    resolved_by: str | None
+    resolved_at: datetime | None
+
+
 class RuleOut(Schema):
     id: str
     condition: Condition
@@ -95,6 +106,7 @@ class RuleOut(Schema):
     clause: ClauseRef | None
     reviewed: bool
     edited: bool
+    flags: list[FlagOut]
 
 
 class QuestionOut(Schema):
@@ -114,6 +126,7 @@ class QuestionOut(Schema):
     clause: ClauseRef | None
     reviewed: bool
     edited: bool
+    flags: list[FlagOut]
 
 
 class ReviewSummary(Schema):
@@ -137,7 +150,7 @@ class RuleSetEnvelope(Schema):
     result: RuleSetOut
 
 
-def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any) -> RuleOut:
+def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any, flags_of: Any) -> RuleOut:
     digest = content_hash(r)
     reviewed, edited = state(r.id, digest)
     return RuleOut(
@@ -151,11 +164,17 @@ def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any) -> RuleOut
         clause=clause_of(r.source_clause),
         reviewed=reviewed,
         edited=edited,
+        flags=flags_of(r.id),
     )
 
 
 def _question_out(
-    q: Question, rule_set: RuleSet, facts: dict[str, Fact], state: Any, clause_of: Any
+    q: Question,
+    rule_set: RuleSet,
+    facts: dict[str, Fact],
+    state: Any,
+    clause_of: Any,
+    flags_of: Any,
 ) -> QuestionOut:
     fact = facts[q.fact_id]
     digest = content_hash(q)
@@ -177,6 +196,17 @@ def _question_out(
         clause=clause_of(q.source_clause),
         reviewed=reviewed,
         edited=edited,
+        flags=flags_of(q.id),
+    )
+
+
+def flag_out(w: WorklistItem) -> FlagOut:
+    return FlagOut(
+        id=str(w.pk),
+        note=w.note,
+        resolved=w.resolved,
+        resolved_by=w.resolved_by or None,
+        resolved_at=w.resolved_at,
     )
 
 
@@ -194,10 +224,17 @@ def build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion) 
         found = by_span.get((source.char_start, source.char_end))
         return ClauseRef(id=str(found.pk), label=f"C{found.label}") if found else None
 
+    by_item: dict[str, list[FlagOut]] = {}
+    for w in WorklistItem.objects.filter(version=version):
+        by_item.setdefault(w.item_id, []).append(flag_out(w))
+
+    def flags_of(item_id: str) -> list[FlagOut]:
+        return by_item.get(item_id, [])
+
     facts_by_id = {f.id: f for f in rule_set.facts}
-    rules = [_rule_out(r, rule_set, state, clause_of) for r in rule_set.rules]
+    rules = [_rule_out(r, rule_set, state, clause_of, flags_of) for r in rule_set.rules]
     questions = [
-        _question_out(q, rule_set, facts_by_id, state, clause_of)
+        _question_out(q, rule_set, facts_by_id, state, clause_of, flags_of)
         for q in logic.questions_ordered(rule_set)
     ]
     return RuleSetOut(

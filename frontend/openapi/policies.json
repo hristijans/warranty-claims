@@ -1858,6 +1858,333 @@
           }
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/worklist": {
+      "post": {
+        "operationId": "policies_worklist_api_flag_item",
+        "summary": "Flag Item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/worklist/{flag_id}/resolve": {
+      "post": {
+        "operationId": "policies_worklist_api_resolve_flag",
+        "summary": "Resolve Flag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "flag_id",
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/worklist/{flag_id}/reopen": {
+      "post": {
+        "operationId": "policies_worklist_api_reopen_flag",
+        "summary": "Reopen Flag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "flag_id",
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-uploads/{upload_id}/range-findings/{finding_id}/acknowledge": {
+      "put": {
+        "operationId": "policies_worklist_api_acknowledge_finding",
+        "summary": "Acknowledge Finding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AckEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2381,6 +2708,10 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "acknowledged": {
+            "title": "Acknowledged",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2390,7 +2721,8 @@
           "fact_name",
           "unit",
           "interval",
-          "rules"
+          "rules",
+          "acknowledged"
         ],
         "title": "FindingOut",
         "type": "object"
@@ -2433,10 +2765,6 @@
       },
       "FindingsOut": {
         "properties": {
-          "upload_id": {
-            "title": "Upload Id",
-            "type": "string"
-          },
           "findings": {
             "items": {
               "$ref": "#/components/schemas/FindingOut"
@@ -2450,14 +2778,51 @@
             },
             "title": "Not Fully Analyzed",
             "type": "array"
+          },
+          "flags": {
+            "$ref": "#/components/schemas/FlagState"
+          },
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
           }
         },
         "required": [
-          "upload_id",
           "findings",
-          "not_fully_analyzed"
+          "not_fully_analyzed",
+          "flags",
+          "upload_id"
         ],
         "title": "FindingsOut",
+        "type": "object"
+      },
+      "FlagState": {
+        "properties": {
+          "ambiguities": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAmbiguity"
+            },
+            "title": "Ambiguities",
+            "type": "array"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/OpenFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "clear": {
+            "title": "Clear",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ambiguities",
+          "findings",
+          "clear"
+        ],
+        "title": "FlagState",
         "type": "object"
       },
       "Interval": {
@@ -2502,6 +2867,65 @@
           "upper_closed"
         ],
         "title": "Interval",
+        "type": "object"
+      },
+      "OpenAmbiguity": {
+        "properties": {
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "rule",
+              "question"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag_id",
+          "item_id",
+          "kind",
+          "note"
+        ],
+        "title": "OpenAmbiguity",
+        "type": "object"
+      },
+      "OpenFinding": {
+        "properties": {
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "gap",
+              "overlap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_name": {
+            "title": "Fact Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "finding_id",
+          "kind",
+          "fact_name"
+        ],
+        "title": "OpenFinding",
         "type": "object"
       },
       "PartialFact": {
@@ -2780,6 +3204,54 @@
         ],
         "title": "FactType",
         "type": "string"
+      },
+      "FlagOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "boolean"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          }
+        },
+        "required": [
+          "id",
+          "note",
+          "resolved",
+          "resolved_by",
+          "resolved_at"
+        ],
+        "title": "FlagOut",
+        "type": "object"
       },
       "InRange": {
         "additionalProperties": false,
@@ -3146,6 +3618,13 @@
           "edited": {
             "title": "Edited",
             "type": "boolean"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagOut"
+            },
+            "title": "Flags",
+            "type": "array"
           }
         },
         "required": [
@@ -3164,7 +3643,8 @@
           "source_clause",
           "clause",
           "reviewed",
-          "edited"
+          "edited",
+          "flags"
         ],
         "title": "QuestionOut",
         "type": "object"
@@ -3266,6 +3746,13 @@
           "edited": {
             "title": "Edited",
             "type": "boolean"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagOut"
+            },
+            "title": "Flags",
+            "type": "array"
           }
         },
         "required": [
@@ -3278,7 +3765,8 @@
           "source_clause",
           "clause",
           "reviewed",
-          "edited"
+          "edited",
+          "flags"
         ],
         "title": "RuleOut",
         "type": "object"
@@ -3868,6 +4356,75 @@
           "text"
         ],
         "title": "GuidanceOut",
+        "type": "object"
+      },
+      "FlagIn": {
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "note"
+        ],
+        "title": "FlagIn",
+        "type": "object"
+      },
+      "AckEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/AckOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "AckEnvelope",
+        "type": "object"
+      },
+      "AckOut": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "not_fully_analyzed": {
+            "items": {
+              "$ref": "#/components/schemas/PartialFact"
+            },
+            "title": "Not Fully Analyzed",
+            "type": "array"
+          },
+          "flags": {
+            "$ref": "#/components/schemas/FlagState"
+          },
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "findings",
+          "not_fully_analyzed",
+          "flags",
+          "upload_id"
+        ],
+        "title": "AckOut",
         "type": "object"
       }
     }

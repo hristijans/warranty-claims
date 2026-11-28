@@ -3,11 +3,13 @@ import Button from 'primevue/button'
 import { computed, ref, watch } from 'vue'
 
 import {
+  acknowledgeFinding,
   deleteRule,
   newIdempotencyKey,
   type Clause,
   type FactView,
   type Finding,
+  type FindingsResult,
   type Outcome,
   type RuleSet,
   type RuleView,
@@ -17,6 +19,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 import { isStale } from './editorSave'
+import FlagChip from './FlagChip.vue'
 import RuleForm from './RuleForm.vue'
 import { fromCondition } from './ruleDraft'
 
@@ -28,23 +31,49 @@ const props = defineProps<{
   editable: boolean
   findings: Finding[]
   findingsState: 'loading' | 'ok' | 'failed'
+  openFindings?: number
   notAnalyzed: { fact_id: string; fact_name: string }[]
 }>()
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; 'retry-findings': []; stale: [message: string] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; 'retry-findings': []; stale: [message: string]; 'findings-updated': [result: FindingsResult] }>()
 
 const KIND_LABEL = { gap: 'Gap', overlap: 'Overlap' } as const
 const findingsOf = (ruleId: string) => props.findingsState !== 'ok' ? [] : props.findings.filter((f) => f.rules.some((r) => r.id === ruleId))
 const shownFinding = ref<string>()
 watch(() => props.findings, () => (shownFinding.value = undefined))
 const shown = computed(() => props.findingsState !== 'ok' ? undefined : props.findings.find((f) => f.finding_id === shownFinding.value))
-const toggleFinding = (id: string) => (shownFinding.value = shownFinding.value === id ? undefined : id)
+const toggleFinding = (id: string) => {
+  ackError.value = undefined
+  shownFinding.value = shownFinding.value === id ? undefined : id
+}
 const intervalText = (f: Finding) => {
   const i = f.interval
   const lo = i.lower ?? '-∞'
   const hi = i.upper ?? '∞'
   return `${i.lower_closed ? '[' : '('}${lo}, ${hi}${i.upper_closed ? ']' : ')'}${f.unit ? ` ${f.unit}` : ''}`
 }
-const findingsCount = computed(() => props.findings.length)
+const findingsCount = computed(() => props.openFindings ?? 0)
+const ackError = ref<string>()
+const acking = ref(false)
+let ackKey = ''
+let ackFor = ''
+async function acknowledge(f: Finding) {
+  if (acking.value) return
+  if (ackFor !== f.finding_id) {
+    ackKey = newIdempotencyKey()
+    ackFor = f.finding_id
+  }
+  acking.value = true
+  ackError.value = undefined
+  const res = await acknowledgeFinding(props.uploadId, f.finding_id, ackKey)
+  acking.value = false
+  if (res.ok) {
+    ackFor = ''
+    emit('findings-updated', res.result)
+  } else {
+    if (res.error.code === 'Validation') ackFor = ''
+    ackError.value = res.error.message
+  }
+}
 
 const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: 'replace', label: 'Replace' },
@@ -144,7 +173,8 @@ const dialogOpen = computed({
         <tr v-for="r in rules" :key="r.id">
           <td class="summary" :title="r.summary">
             {{ r.summary }}
-            <button v-for="f in findingsOf(r.id)" :key="f.finding_id" type="button" :class="['chip', `chip-${f.kind}`]" :aria-label="`${KIND_LABEL[f.kind]} in ${f.fact_name} ${intervalText(f)}`" :aria-expanded="shownFinding === f.finding_id" @click="toggleFinding(f.finding_id)">{{ KIND_LABEL[f.kind] }}</button>
+            <FlagChip v-for="fl in r.flags" :key="fl.id" :resolved="fl.resolved" class="flag" :title="fl.note" />
+            <button v-for="f in findingsOf(r.id)" :key="f.finding_id" type="button" :class="['chip', `chip-${f.kind}`, { 'chip-done': f.acknowledged }]" :aria-label="`${KIND_LABEL[f.kind]} in ${f.fact_name} ${intervalText(f)}${f.acknowledged ? ', resolved' : ''}`" :aria-expanded="shownFinding === f.finding_id" @click="toggleFinding(f.finding_id)">{{ f.acknowledged ? 'Resolved' : KIND_LABEL[f.kind] }}</button>
           </td>
           <td :class="['outcome', `outcome-${r.outcome}`]">{{ outcomeLabel(r.outcome) }}</td>
           <td class="num mono">{{ r.priority }}</td>
@@ -170,6 +200,8 @@ const dialogOpen = computed({
       <ul>
         <li v-for="r in shown.rules" :key="r.id">{{ r.summary }}</li>
       </ul>
+      <Button v-if="editable && !shown.acknowledged" label="Mark resolved" size="small" severity="secondary" :disabled="acking" :aria-busy="acking" @click="acknowledge(shown)" />
+      <Banner v-if="ackError" variant="danger" :message="ackError" :action="{ label: 'Retry' }" @action="acknowledge(shown)" />
     </div>
 
     <ConfirmDialog
@@ -262,6 +294,14 @@ h3 {
   color: var(--p-graphite-warning);
   font: inherit;
   cursor: pointer;
+}
+.chip-done {
+  border-color: var(--p-graphite-success);
+  background: transparent;
+  color: var(--p-graphite-success);
+}
+.flag {
+  margin-left: var(--p-graphite-spacing-2);
 }
 .finding {
   padding: var(--p-graphite-spacing-3);

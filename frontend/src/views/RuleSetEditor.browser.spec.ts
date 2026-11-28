@@ -31,13 +31,13 @@ describe('Rule set editor in a real browser', () => {
     ]
     const rule = {
       id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: long,
-      content_hash: 'h', reviewed: false, edited: false, source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
+      content_hash: 'h', reviewed: false, edited: false, flags: [], source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
     }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
-        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),
@@ -65,13 +65,13 @@ describe('Rule set editor in a real browser', () => {
     const clauses = [{ id: '1', label: 'C1', page: 1, char_start: 0, char_end: 9, text, link_count: 1, linked: [] }]
     const rule = {
       id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: long,
-      content_hash: 'h', reviewed: false, edited: false, source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
+      content_hash: 'h', reviewed: false, edited: false, flags: [], source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
     }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
-        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),
@@ -102,7 +102,7 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
-        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [] })
+        if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 } })
         return reply({ document_id: '5', editable: true, clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
       }),
@@ -123,6 +123,45 @@ describe('Rule set editor in a real browser', () => {
     expect(item.left).toBeGreaterThanOrEqual(source.right - 1)
     expect(row.querySelector('input[type=checkbox]')).toBeNull()
     expect(row.querySelector('.excerpt')!.getBoundingClientRect().height).toBeLessThanOrEqual(12 * 16 + 1)
+    const page = document.scrollingElement!
+    expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
+  })
+
+  it('shows flag chips and header counts on a review row without scrolling sideways', async () => {
+    const clauses = [{ id: '1', label: 'C1', page: 1, char_start: 0, char_end: 9, text: 'Alpha one', link_count: 1, linked: [] }]
+    const note = 'Is the limit inclusive or exclusive when the reading sits exactly on it? '.repeat(4).trim()
+    const flags = [
+      { id: '1', note, resolved: false, resolved_by: null, resolved_at: null },
+      { id: '2', note: 'Settled', resolved: true, resolved_by: '1', resolved_at: '2026-11-28T10:00:00Z' },
+    ]
+    const rule = {
+      id: 'r1', condition: { kind: 'and', operands: [] }, outcome: 'reject', priority: 0, summary: 'Voltage is at least 12',
+      content_hash: 'h', reviewed: false, edited: false, flags, source_clause: { document_id: '5', char_start: 0, char_end: 9 }, clause: { id: '1', label: 'C1' },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (req: Request) => {
+        const path = new URL(req.url).pathname
+        if (path.endsWith('/range-findings'))
+          return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [{ flag_id: '1', item_id: 'r1', kind: 'rule', note }], findings: [], clear: false } })
+        if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
+        return reply({ document_id: '5', editable: true, clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
+      }),
+    )
+    setActivePinia(createPinia())
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/policies/:id', component: PolicySourceView }] })
+    await router.push('/policies/1')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp(PolicySourceView)
+    app.use(PrimeVue, primeVueOptions).use(router).mount(host)
+    await vi.waitFor(() => expect([...host!.querySelectorAll('[role=tab]')].length).toBeGreaterThan(2))
+    ;[...host.querySelectorAll<HTMLElement>('[role=tab]')].find((t) => t.textContent?.trim() === 'Review')!.click()
+    await vi.waitFor(() => expect(host!.querySelector('.flags .flag-chip')).toBeTruthy())
+    const chips = [...host.querySelectorAll<HTMLElement>('.flags .flag-chip')]
+    expect(chips.map((c) => c.textContent)).toEqual(['Ambiguous', 'Resolved'])
+    expect(getComputedStyle(chips[0]!).borderRadius).not.toBe('0px')
+    expect(host.querySelector('[aria-label="Review"] .count')!.textContent).toContain('1 ambiguity unresolved')
     const page = document.scrollingElement!
     expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
   })

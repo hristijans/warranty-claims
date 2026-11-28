@@ -169,3 +169,43 @@ class GuidanceText(models.Model):
 
     def __str__(self) -> str:
         return f"GuidanceText {self.char_start}-{self.char_end}"
+
+
+class WorklistItem(models.Model):
+    """An Admin's doubt about one Rule or Question. A sibling of the Rule Set: the engine never
+    sees it. Editing the item leaves it standing; only an explicit resolve clears it."""
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="worklist")
+    item_id = models.CharField(max_length=64)
+    kind = models.CharField(max_length=16)  # "rule" or "question"
+    note = models.CharField(max_length=300)
+    created_by = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+    resolved = models.BooleanField(default=False)
+    resolved_by = models.CharField(max_length=64, blank=True, default="")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["version", "item_id"], name="worklist_version_item_idx")]
+
+    def __str__(self) -> str:
+        return f"WorklistItem {self.item_id}"
+
+
+class FindingAck(models.Model):
+    """A range finding the Admin accepts, keyed by its deterministic finding id. A finding the
+    engine no longer reports leaves its acknowledgement harmless."""
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="acks")
+    finding_id = models.CharField(max_length=128)
+    acknowledged_by = models.CharField(max_length=64)
+    acknowledged_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["version", "finding_id"], name="finding_ack_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"FindingAck {self.finding_id}"

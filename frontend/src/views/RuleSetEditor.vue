@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { getRangeFindings, getRuleSet, type Clause, type Finding, type FindingsResult, type RuleSet } from '@/api/policies'
+import { getRangeFindings, getRuleSet, type Clause, type Finding, type FindingsResult, type FlagState, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 
 import FactsSection from './FactsSection.vue'
@@ -19,18 +19,20 @@ const tab = ref<'rules' | 'questions' | 'review'>('rules')
 
 const findings = ref<Finding[]>([])
 const notAnalyzed = ref<FindingsResult['not_fully_analyzed']>([])
+const flags = ref<FlagState>()
 const staleNotice = ref<string>()
 const findingsState = ref<'loading' | 'ok' | 'failed'>('loading')
 let findingsSeq = 0
 /** Recomputed by the backend after every load and save; a failed check is never shown as "no findings". */
 async function loadFindings() {
   const seq = ++findingsSeq
-  findingsState.value = 'loading'
+  if (findingsState.value !== 'ok') findingsState.value = 'loading'
   const res = await getRangeFindings(props.uploadId)
   if (seq !== findingsSeq) return
   if (res.ok) {
     findings.value = res.result.findings
     notAnalyzed.value = res.result.not_fully_analyzed
+    flags.value = res.result.flags
     findingsState.value = 'ok'
   } else findingsState.value = 'failed'
 }
@@ -56,6 +58,15 @@ async function stale(message: string) {
     ruleSet.value = res.result
     void loadFindings()
   }
+}
+
+/** An acknowledgement answers with the fresh findings and flag state: no second call needed. */
+function findingsUpdated(result: FindingsResult) {
+  findingsSeq++
+  findings.value = result.findings
+  notAnalyzed.value = result.not_fully_analyzed
+  flags.value = result.flags
+  findingsState.value = 'ok'
 }
 
 function updated(next: RuleSet) {
@@ -89,6 +100,8 @@ function updated(next: RuleSet) {
           :not-analyzed="notAnalyzed"
           @stale="stale"
           @retry-findings="loadFindings"
+          @findings-updated="findingsUpdated"
+          :open-findings="flags?.findings.length"
           :clauses="clauses"
           :editable="ruleSet.editable"
           @updated="updated"
@@ -108,7 +121,17 @@ function updated(next: RuleSet) {
         />
       </div>
       <div v-show="tab === 'review'" role="tabpanel">
-        <ReviewView :upload-id="uploadId" :rule-set="ruleSet" :clauses="clauses" @updated="updated" @stale="stale" @changed="emit('changed')" />
+        <ReviewView
+          :upload-id="uploadId"
+          :rule-set="ruleSet"
+          :clauses="clauses"
+          :flags="flags"
+          :findings-state="findingsState"
+          @updated="updated"
+          @stale="stale"
+          @retry-findings="loadFindings"
+          @changed="emit('changed')"
+        />
       </div>
     </template>
   </div>

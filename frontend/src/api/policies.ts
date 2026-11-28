@@ -186,3 +186,34 @@ export const removeGuidance = (uploadId: string, clauseId: string, key: string) 
       params: { path: { upload_id: uploadId, clause_id: clauseId }, header: header(key) },
     }),
   )
+
+export type FlagView = components['schemas']['FlagOut']
+export type FlagState = components['schemas']['FlagState']
+
+export const flagItem = (uploadId: string, itemId: string, note: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/worklist', {
+      body: { item_id: itemId, note },
+      params: { path: at(uploadId), header: header(key) },
+    }),
+  )
+
+export const setFlagResolved = (uploadId: string, flagId: string, resolved: boolean, key: string) =>
+  resolved
+    ? settle<RuleSet>(
+        policiesClient.POST('/api/policy-uploads/{upload_id}/worklist/{flag_id}/resolve', {
+          params: { path: { ...at(uploadId), flag_id: flagId }, header: header(key) },
+        }),
+      )
+    : settle<RuleSet>(
+        policiesClient.POST('/api/policy-uploads/{upload_id}/worklist/{flag_id}/reopen', {
+          params: { path: { ...at(uploadId), flag_id: flagId }, header: header(key) },
+        }),
+      )
+
+export const acknowledgeFinding = (uploadId: string, findingId: string, key: string) =>
+  settle<FindingsResult>(
+    policiesClient.PUT('/api/policy-uploads/{upload_id}/range-findings/{finding_id}/acknowledge', {
+      params: { path: { ...at(uploadId), finding_id: findingId }, header: header(key) },
+    }),
+  )

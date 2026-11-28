@@ -319,6 +319,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/worklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Flag Item */
+        post: operations["policies_worklist_api_flag_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/worklist/{flag_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Flag */
+        post: operations["policies_worklist_api_resolve_flag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/worklist/{flag_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen Flag */
+        post: operations["policies_worklist_api_reopen_flag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-uploads/{upload_id}/range-findings/{finding_id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Acknowledge Finding */
+        put: operations["policies_worklist_api_acknowledge_finding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -514,6 +582,8 @@ export interface components {
             interval: components["schemas"]["Interval"];
             /** Rules */
             rules: components["schemas"]["FindingRule"][];
+            /** Acknowledged */
+            acknowledged: boolean;
         };
         /** FindingRule */
         FindingRule: {
@@ -534,12 +604,22 @@ export interface components {
         };
         /** FindingsOut */
         FindingsOut: {
-            /** Upload Id */
-            upload_id: string;
             /** Findings */
             findings: components["schemas"]["FindingOut"][];
             /** Not Fully Analyzed */
             not_fully_analyzed: components["schemas"]["PartialFact"][];
+            flags: components["schemas"]["FlagState"];
+            /** Upload Id */
+            upload_id: string;
+        };
+        /** FlagState */
+        FlagState: {
+            /** Ambiguities */
+            ambiguities: components["schemas"]["OpenAmbiguity"][];
+            /** Findings */
+            findings: components["schemas"]["OpenFinding"][];
+            /** Clear */
+            clear: boolean;
         };
         /**
          * Interval
@@ -554,6 +634,32 @@ export interface components {
             lower_closed: boolean;
             /** Upper Closed */
             upper_closed: boolean;
+        };
+        /** OpenAmbiguity */
+        OpenAmbiguity: {
+            /** Flag Id */
+            flag_id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rule" | "question";
+            /** Note */
+            note: string;
+        };
+        /** OpenFinding */
+        OpenFinding: {
+            /** Finding Id */
+            finding_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gap" | "overlap";
+            /** Fact Name */
+            fact_name: string;
         };
         /** PartialFact */
         PartialFact: {
@@ -643,6 +749,19 @@ export interface components {
          * @enum {string}
          */
         FactType: "number" | "boolean" | "date" | "text" | "choice" | "multi_choice" | "file";
+        /** FlagOut */
+        FlagOut: {
+            /** Id */
+            id: string;
+            /** Note */
+            note: string;
+            /** Resolved */
+            resolved: boolean;
+            /** Resolved By */
+            resolved_by: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
+        };
         /** InRange */
         InRange: {
             /**
@@ -750,6 +869,8 @@ export interface components {
             reviewed: boolean;
             /** Edited */
             edited: boolean;
+            /** Flags */
+            flags: components["schemas"]["FlagOut"][];
         };
         /** ReviewSummary */
         ReviewSummary: {
@@ -777,6 +898,8 @@ export interface components {
             reviewed: boolean;
             /** Edited */
             edited: boolean;
+            /** Flags */
+            flags: components["schemas"]["FlagOut"][];
         };
         /** RuleSetEnvelope */
         RuleSetEnvelope: {
@@ -945,6 +1068,32 @@ export interface components {
             page: number;
             /** Text */
             text: string;
+        };
+        /** FlagIn */
+        FlagIn: {
+            /** Item Id */
+            item_id: string;
+            /** Note */
+            note: string;
+        };
+        /** AckEnvelope */
+        AckEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["AckOut"];
+        };
+        /** AckOut */
+        AckOut: {
+            /** Findings */
+            findings: components["schemas"]["FindingOut"][];
+            /** Not Fully Analyzed */
+            not_fully_analyzed: components["schemas"]["PartialFact"][];
+            flags: components["schemas"]["FlagState"];
+            /** Upload Id */
+            upload_id: string;
         };
     };
     responses: never;
@@ -2137,6 +2286,208 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_worklist_api_flag_item: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlagIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_worklist_api_resolve_flag: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_worklist_api_reopen_flag: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_worklist_api_acknowledge_finding: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AckEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
