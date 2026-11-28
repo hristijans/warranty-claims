@@ -37,10 +37,15 @@ def test_repo_contracts_pass() -> None:
         ("engine/leak.py", "import config\n"),
         ("engine/leak.py", "import django\n"),
         ("health/leak.py", "import engine.internal\n"),
+        ("engine/leak.py", "import celery\n"),
+        ("engine/leak.py", "import ai_service\n"),
+        ("config/leak.py", "import ai_service\n"),
+        ("ai_service/leak.py", "import config\n"),
+        ("ai_service/leak.py", "import engine.internal\n"),
     ],
 )
 def test_forbidden_import_fails(tmp_path: Path, violation: str, content: str) -> None:
-    for name in ("engine", "config", "health"):
+    for name in ("engine", "config", "health", "ai_service"):
         pkg = tmp_path / name
         pkg.mkdir()
         (pkg / "__init__.py").write_text("")

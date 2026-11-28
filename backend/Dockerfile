@@ -5,6 +5,7 @@ WORKDIR /app
 ENV UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv PATH="/opt/venv/bin:$PATH"
 COPY pyproject.toml uv.lock .python-version ./
 COPY engine ./engine
+COPY ai_service/pyproject.toml ./ai_service/pyproject.toml
 COPY backend ./backend
 RUN uv sync --locked --no-dev --package backend
 WORKDIR /app/backend

@@ -9,23 +9,26 @@ dependencies = []
 dev = [
     "engine",
     "backend",
+    "ai-service",
     "ruff>=0.8",
     "mypy>=1.13",
     "pytest>=8",
     "pytest-django>=4.9",
     "pytest-env>=1.1",
     "import-linter>=2.1",
+    "httpx2",
 ]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["engine", "backend"]
+members = ["engine", "backend", "ai_service"]
 
 [tool.uv.sources]
 engine = { workspace = true }
 backend = { workspace = true }
+ai-service = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -39,21 +42,21 @@ extend-exclude = ["frontend/node_modules", "documents", "_bmad", ".claude"]
 select = ["E", "F", "I", "B", "UP", "DJ"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "health", "accounts", "catalog", "commands", "engine", "backend"]
+known-first-party = ["ai_service", "config", "health", "accounts", "catalog", "commands", "engine", "backend"]
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
 ignore_missing_imports = true
 explicit_package_bases = true
-mypy_path = ["engine/src", "backend"]
+mypy_path = ["engine/src", "backend", "ai_service/src"]
 # Django ships no type stubs, so its classes and decorators are Any.
 disallow_subclassing_any = false
 disallow_untyped_decorators = false
 exclude = ["frontend/", "documents/", "_bmad/", "\\.claude/", "/migrations/"]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests", "backend/tests", "tests"]
+testpaths = ["engine/tests", "backend/tests", "ai_service/tests", "tests"]
 pythonpath = ["backend"]
 DJANGO_SETTINGS_MODULE = "config.settings.dev"
 # Dummy, non-secret values so settings import under test; real values come from the environment.

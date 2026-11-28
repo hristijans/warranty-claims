@@ -33,6 +33,14 @@ jobs:
       - run: uv run lint-imports
       - run: uv run pytest
 
+  engine-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t wc-backend .
+      - run: docker build -f ai_service/Dockerfile -t wc-ai-service .
+      - run: infra/check-engine-parity.sh wc-backend wc-ai-service
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

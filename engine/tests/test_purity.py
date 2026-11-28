@@ -26,8 +26,17 @@ def test_imports_are_stdlib_or_pydantic() -> None:
     assert bad == []
 
 
+CLOCK = re.compile(r"\.now\(|today\(|time\.|utcnow|monotonic|perf_counter|uuid")
+
+
+def clock_users(root: Path) -> list[str]:
+    return [p.name for p in root.rglob("*.py") if CLOCK.search(p.read_text(encoding="utf-8"))]
+
+
 def test_no_clock_calls() -> None:
-    pattern = re.compile(r"\.now\(|today\(|time\.|utcnow|monotonic|perf_counter|uuid")
-    assert [
-        p.name for p in SRC.rglob("*.py") if pattern.search(p.read_text(encoding="utf-8"))
-    ] == []
+    assert clock_users(SRC) == []
+
+
+def test_clock_scan_catches_a_clock_call(tmp_path: Path) -> None:
+    (tmp_path / "leak.py").write_text("import datetime\nx = datetime.datetime.now()\n")
+    assert clock_users(tmp_path) == ["leak.py"]

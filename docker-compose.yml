@@ -73,6 +73,51 @@ services:
       timeout: 5s
       retries: 20
 
+  valkey:
+    image: valkey/valkey:8
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  ai_service:
+    build:
+      context: .
+      dockerfile: ai_service/Dockerfile
+    environment:
+      AI_BROKER_URL: redis://valkey:6379/1
+    ports:
+      - "${AI_SERVICE_PORT:-8001}:8001"
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://localhost:8001/health/ready', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ai_worker:
+    build:
+      context: .
+      dockerfile: ai_service/Dockerfile
+    command: ["celery", "-A", "ai_service.celery_app", "worker", "-Q", "ai", "-n", "ai@%h", "--loglevel=INFO"]
+    environment:
+      AI_BROKER_URL: redis://valkey:6379/1
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A ai_service.celery_app inspect ping -d ai@$$HOSTNAME -t 5"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+
   frontend:
     build:
       context: frontend

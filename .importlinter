@@ -1,6 +1,7 @@
 [importlinter]
 root_packages =
     engine
+    ai_service
     config
     health
     accounts
@@ -19,9 +20,12 @@ forbidden_modules =
     accounts
     catalog
     commands
+    ai_service
     django
     ninja
     fastapi
+    celery
+    redis
     psycopg
     requests
     httpx
@@ -36,5 +40,41 @@ source_modules =
     accounts
     catalog
     commands
+allow_indirect_imports = True
+forbidden_modules =
+    engine.*
+
+[importlinter:contract:services-do-not-import-each-other]
+name = backend and ai_service never import each other
+type = forbidden
+source_modules =
+    config
+    health
+    accounts
+    catalog
+    commands
+forbidden_modules =
+    ai_service
+
+[importlinter:contract:ai-service-does-not-import-backend]
+name = ai_service never imports backend packages
+type = forbidden
+source_modules =
+    ai_service
+forbidden_modules =
+    config
+    health
+    accounts
+    catalog
+    commands
+    django
+    ninja
+
+[importlinter:contract:ai-service-uses-engine-public-api]
+name = ai_service imports engine only via its public package
+type = forbidden
+source_modules =
+    ai_service
+allow_indirect_imports = True
 forbidden_modules =
     engine.*
