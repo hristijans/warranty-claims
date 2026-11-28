@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { getRuleSet, type Clause, type RuleSet } from '@/api/policies'
+import { getRangeFindings, getRuleSet, type Clause, type Finding, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 
 import FactsSection from './FactsSection.vue'
@@ -16,11 +16,29 @@ const loading = ref(true)
 const loadError = ref<string>()
 const tab = ref<'rules' | 'questions'>('rules')
 
+const findings = ref<Finding[]>([])
+const findingsState = ref<'loading' | 'ok' | 'failed'>('loading')
+let findingsSeq = 0
+/** Recomputed by the backend after every load and save; a failed check is never shown as "no findings". */
+async function loadFindings() {
+  const seq = ++findingsSeq
+  findingsState.value = 'loading'
+  const res = await getRangeFindings(props.uploadId)
+  if (seq !== findingsSeq) return
+  if (res.ok) {
+    findings.value = res.result.findings
+    findingsState.value = 'ok'
+  } else findingsState.value = 'failed'
+}
+
 async function load() {
   loading.value = true
   loadError.value = undefined
   const res = await getRuleSet(props.uploadId)
-  if (res.ok) ruleSet.value = res.result
+  if (res.ok) {
+    ruleSet.value = res.result
+    void loadFindings()
+  }
   else loadError.value = res.error.message
   loading.value = false
 }
@@ -28,6 +46,7 @@ onMounted(load)
 
 function updated(next: RuleSet) {
   ruleSet.value = next
+  void loadFindings()
   emit('changed')
 }
 </script>
@@ -48,6 +67,9 @@ function updated(next: RuleSet) {
           :upload-id="uploadId"
           :facts="ruleSet.facts"
           :rules="ruleSet.rules"
+          :findings="findings"
+          :findings-state="findingsState"
+          @retry-findings="loadFindings"
           :clauses="clauses"
           :editable="ruleSet.editable"
           @updated="updated"

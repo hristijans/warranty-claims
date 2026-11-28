@@ -107,6 +107,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/range-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Range Findings
+         * @description Read-only: recomputed from the stored Rule Set on every call; nothing is written.
+         */
+        get: operations["policies_rules_api_get_range_findings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy-uploads/{upload_id}/rule-set": {
         parameters: {
             query?: never;
@@ -419,6 +439,63 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** FindingOut */
+        FindingOut: {
+            /** Finding Id */
+            finding_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gap" | "overlap";
+            /** Fact Id */
+            fact_id: string;
+            /** Fact Name */
+            fact_name: string;
+            /** Unit */
+            unit: string | null;
+            interval: components["schemas"]["Interval"];
+            /** Rules */
+            rules: components["schemas"]["FindingRule"][];
+        };
+        /** FindingRule */
+        FindingRule: {
+            /** Id */
+            id: string;
+            /** Summary */
+            summary: string;
+        };
+        /** FindingsEnvelope */
+        FindingsEnvelope: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["FindingsOut"];
+        };
+        /** FindingsOut */
+        FindingsOut: {
+            /** Upload Id */
+            upload_id: string;
+            /** Findings */
+            findings: components["schemas"]["FindingOut"][];
+        };
+        /**
+         * Interval
+         * @description Bounds are None when unbounded; an unbounded side must be open.
+         */
+        Interval: {
+            /** Lower */
+            lower: string | null;
+            /** Upper */
+            upper: string | null;
+            /** Lower Closed */
+            lower_closed: boolean;
+            /** Upper Closed */
+            upper_closed: boolean;
+        };
         /** And */
         And: {
             /**
@@ -523,20 +600,6 @@ export interface components {
             fact_id: string;
             /** Options */
             options: string[];
-        };
-        /**
-         * Interval
-         * @description Bounds are None when unbounded; an unbounded side must be open.
-         */
-        Interval: {
-            /** Lower */
-            lower: string | null;
-            /** Upper */
-            upper: string | null;
-            /** Lower Closed */
-            lower_closed: boolean;
-            /** Upper Closed */
-            upper_closed: boolean;
         };
         /** Not */
         Not: {
@@ -1058,6 +1121,46 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_rules_api_get_range_findings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingsEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

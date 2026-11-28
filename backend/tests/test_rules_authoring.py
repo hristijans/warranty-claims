@@ -641,3 +641,39 @@ def test_question_replay_and_auth(ctx: Ctx, technician: Client) -> None:
                 _send(client, method, f"{ctx.base}/{path}", payload, "z").status_code == status
             ), path
     assert len(PolicyVersion.objects.get(upload=ctx.upload).rule_set["questions"]) == 1
+
+
+# ---- Story 2.7: range findings --------------------------------------------------------------
+
+
+def test_range_findings_report_gap_then_overlap_and_write_nothing(ctx: Ctx) -> None:
+    v = ctx.fact_id(NUMBER)
+    assert ctx.client.get(f"{ctx.base}/range-findings").json()["result"]["findings"] == []
+    assert ctx.rule(group(rng(v, "0", "7", True, True))).status_code == 200
+    assert ctx.rule(group(rng(v, "8", "15", True, True))).status_code == 200
+    audits = AuditEntry.objects.count()
+    versions = list(PolicyVersion.objects.values_list("rule_set", flat=True))
+    response = ctx.client.get(f"{ctx.base}/range-findings")
+    found = response.json()["result"]["findings"]
+    assert [(f["kind"], f["fact_name"], f["unit"]) for f in found] == [("gap", "Voltage", "V")]
+    assert found[0]["interval"] == {
+        "lower": "7",
+        "upper": "8",
+        "lower_closed": False,
+        "upper_closed": False,
+    }
+    assert len(found[0]["rules"]) == 2 and "Voltage" in found[0]["rules"][0]["summary"]
+    assert AuditEntry.objects.count() == audits
+    assert list(PolicyVersion.objects.values_list("rule_set", flat=True)) == versions
+    # closing the boundary at 7 and 8 -> now two rules share the point 7.5? widen to overlap
+    assert ctx.rule(group(rng(v, "7", "9", True, True))).status_code == 200
+    kinds = {
+        f["kind"] for f in ctx.client.get(f"{ctx.base}/range-findings").json()["result"]["findings"]
+    }
+    assert kinds == {"overlap"}
+
+
+def test_range_findings_need_an_admin(ctx: Ctx, technician: Client) -> None:
+    path = f"{ctx.base}/range-findings"
+    assert technician.get(path).status_code == 403
+    assert Client().get(path).status_code == 401

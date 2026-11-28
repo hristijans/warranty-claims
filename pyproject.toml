@@ -17,6 +17,7 @@ dev = [
     "pytest-env>=1.1",
     "import-linter>=2.1",
     "httpx2",
+    "hypothesis>=6.170.23",
 ]
 
 [tool.uv]

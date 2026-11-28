@@ -23,6 +23,7 @@ from engine import (
     RuleSet,
     SourceClause,
     content_hash,
+    find_range_findings,
 )
 
 from . import ruleset as logic
@@ -137,6 +138,31 @@ class RuleSetOut(Schema):
     questions: list[QuestionOut]
 
 
+class FindingRule(Schema):
+    id: str
+    summary: str
+
+
+class FindingOut(Schema):
+    finding_id: str
+    kind: Literal["gap", "overlap"]
+    fact_id: str
+    fact_name: str
+    unit: str | None
+    interval: Interval
+    rules: list[FindingRule]
+
+
+class FindingsOut(Schema):
+    upload_id: str
+    findings: list[FindingOut]
+
+
+class FindingsEnvelope(Schema):
+    ok: Literal[True] = True
+    result: FindingsOut
+
+
 class RuleSetEnvelope(Schema):
     ok: Literal[True]
     result: RuleSetOut
@@ -205,6 +231,44 @@ def _build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion)
         ],
         rules=rules,
     )
+
+
+@router.get(
+    "/policy-uploads/{upload_id}/range-findings",
+    response={200: FindingsEnvelope, 403: ErrorEnvelope, 422: ErrorEnvelope},
+    auth=_admin,
+)
+def get_range_findings(request: HttpRequest, upload_id: str) -> dict[str, Any]:
+    """Read-only: recomputed from the stored Rule Set on every call; nothing is written."""
+    upload = PolicyUpload.objects.filter(
+        pk=_parse_id(upload_id, "Upload"), deleted_at__isnull=True
+    ).first()
+    if upload is None:
+        raise Http404
+    _ready_attempt(upload)
+    rule_set = logic.load(PolicyVersion.objects.get(upload=upload).rule_set)
+    facts = {f.id: f for f in rule_set.facts}
+    summaries: dict[str, str] = {}
+
+    def summary(rid: str) -> str:
+        if rid not in summaries:
+            rule = next(r for r in rule_set.rules if r.id == rid)
+            summaries[rid] = logic.summarize(rule_set, rule.condition)
+        return summaries[rid]
+
+    out = [
+        FindingOut(
+            finding_id=f.finding_id,
+            kind=f.kind,
+            fact_id=f.fact_id,
+            fact_name=facts[f.fact_id].name,
+            unit=facts[f.fact_id].unit,
+            interval=f.interval,
+            rules=[FindingRule(id=rid, summary=summary(rid)) for rid in f.rule_ids],
+        )
+        for f in find_range_findings(rule_set)
+    ]
+    return {"ok": True, "result": FindingsOut(upload_id=str(upload.pk), findings=out)}
 
 
 @router.get(

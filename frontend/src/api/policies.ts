@@ -63,6 +63,7 @@ export const mergeWithNext = (uploadId: string, clauseId: string, key: string) =
 
 export type RuleSet = components['schemas']['RuleSetOut']
 export type FactView = components['schemas']['FactOut']
+export type Finding = components['schemas']['FindingOut']
 export type RuleView = components['schemas']['RuleOut']
 export type FactInput = components['schemas']['FactIn']
 export type RuleInput = components['schemas']['RuleIn']
@@ -75,6 +76,11 @@ const at = (upload_id: string) => ({ upload_id })
 
 export const getRuleSet = (uploadId: string) =>
   settle<RuleSet>(policiesClient.GET('/api/policy-uploads/{upload_id}/rule-set', { params: { path: at(uploadId) } }))
+
+export const getRangeFindings = (uploadId: string) =>
+  settle<{ upload_id: string; findings: Finding[] }>(
+    policiesClient.GET('/api/policy-uploads/{upload_id}/range-findings', { params: { path: at(uploadId) } }),
+  )
 
 export const createFact = (uploadId: string, body: FactInput, key: string) =>
   settle<RuleSet>(

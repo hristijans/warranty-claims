@@ -495,6 +495,56 @@
         }
       }
     },
+    "/api/policy-uploads/{upload_id}/range-findings": {
+      "get": {
+        "operationId": "policies_rules_api_get_range_findings",
+        "summary": "Get Range Findings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read-only: recomputed from the stored Rule Set on every call; nothing is written."
+      }
+    },
     "/api/policy-uploads/{upload_id}/rule-set": {
       "get": {
         "operationId": "policies_rules_api_get_rule_set",
@@ -1890,6 +1940,163 @@
         "title": "SplitIn",
         "type": "object"
       },
+      "FindingOut": {
+        "properties": {
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "gap",
+              "overlap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "fact_name": {
+            "title": "Fact Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/FindingRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "finding_id",
+          "kind",
+          "fact_id",
+          "fact_name",
+          "unit",
+          "interval",
+          "rules"
+        ],
+        "title": "FindingOut",
+        "type": "object"
+      },
+      "FindingRule": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "summary"
+        ],
+        "title": "FindingRule",
+        "type": "object"
+      },
+      "FindingsEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/FindingsOut"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "FindingsEnvelope",
+        "type": "object"
+      },
+      "FindingsOut": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "title": "Findings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "findings"
+        ],
+        "title": "FindingsOut",
+        "type": "object"
+      },
+      "Interval": {
+        "additionalProperties": false,
+        "description": "Bounds are None when unbounded; an unbounded side must be open.",
+        "properties": {
+          "lower": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          },
+          "lower_closed": {
+            "title": "Lower Closed",
+            "type": "boolean"
+          },
+          "upper_closed": {
+            "title": "Upper Closed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lower",
+          "upper",
+          "lower_closed",
+          "upper_closed"
+        ],
+        "title": "Interval",
+        "type": "object"
+      },
       "And": {
         "additionalProperties": false,
         "properties": {
@@ -2199,50 +2406,6 @@
           "options"
         ],
         "title": "Includes",
-        "type": "object"
-      },
-      "Interval": {
-        "additionalProperties": false,
-        "description": "Bounds are None when unbounded; an unbounded side must be open.",
-        "properties": {
-          "lower": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lower"
-          },
-          "upper": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Upper"
-          },
-          "lower_closed": {
-            "title": "Lower Closed",
-            "type": "boolean"
-          },
-          "upper_closed": {
-            "title": "Upper Closed",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "lower",
-          "upper",
-          "lower_closed",
-          "upper_closed"
-        ],
-        "title": "Interval",
         "type": "object"
       },
       "Not": {

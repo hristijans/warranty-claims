@@ -37,6 +37,7 @@ async function open(handlers: Record<string, Handler>) {
   const calls = stubApi({
     'GET /api/auth/me': () => json(200, { username: 'u', role: 'admin' }),
     'GET /api/policy-uploads/1/source': () => json(200, source),
+    'GET /api/policy-uploads/1/range-findings': () => json(200, { ok: true, result: { upload_id: '1', findings: [] } }),
     ...handlers,
   })
   const host = document.createElement('div')
@@ -438,6 +439,87 @@ describe('Rule set editor', () => {
       await flushPromises()
       await confirm(wrapper)
       expect(wrapper.text()).toContain('In use by 1 questions. Archive or reassign first.')
+    })
+  })
+
+  describe('range findings', () => {
+    const FINDING = {
+      finding_id: 'abc', kind: 'gap', fact_id: 'f1', fact_name: 'Voltage', unit: 'V',
+      interval: { lower: '7', upper: '8', lower_closed: false, upper_closed: false },
+      rules: [{ id: 'r1', summary: 'Rule one' }, { id: 'r2', summary: 'Rule two' }],
+    }
+    const withFindings = (r: () => Response) => ({
+      'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ facts: [VOLT], rules: [RULE, { ...RULE, id: 'r2' }] })),
+      'GET /api/policy-uploads/1/range-findings': r,
+    })
+
+    it('shows the count in the header and a chip that opens the finding', async () => {
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [FINDING] } })))
+      const section = wrapper.get('[aria-label="Rules"]')
+      expect(section.text()).toContain('1 range finding')
+      const chips = section.findAll('.chip')
+      expect(chips.map((c) => c.text())).toEqual(['Gap', 'Gap'])
+      await chips[0]!.trigger('click')
+      const detail = section.get('[aria-label="Range finding"]').text()
+      expect(detail).toContain('Voltage')
+      expect(detail).toContain('(7, 8) V')
+      expect(detail).toContain('Rule two')
+    })
+
+    it('shows an Overlap finding with closed ends and the plural header', async () => {
+      const overlap = [
+        { ...FINDING, finding_id: 'o1', kind: 'overlap', interval: { lower: '7', upper: '7', lower_closed: true, upper_closed: true } },
+        { ...FINDING, finding_id: 'o2', kind: 'overlap', interval: { lower: '9', upper: null, lower_closed: true, upper_closed: false } },
+      ]
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: overlap } })))
+      const section = wrapper.get('[aria-label="Rules"]')
+      expect(section.text()).toContain('2 range findings')
+      const chips = section.findAll('.chip')
+      expect(chips).toHaveLength(4)
+      expect(chips[0]!.text()).toBe('Overlap')
+      await chips[0]!.trigger('click')
+      const detail = section.get('[aria-label="Range finding"]').text()
+      expect(detail).toContain('[7, 7] V')
+      expect(detail).toContain('More than one rule covers this part')
+      expect(detail).toContain('Rule one')
+      expect(detail).toContain('Rule two')
+    })
+
+    it('recomputes findings after a rule is deleted', async () => {
+      let calls = 0
+      const { wrapper } = await open({
+        ...withFindings(() => {
+          calls++
+          return json(200, { ok: true, result: { upload_id: '1', findings: calls === 1 ? [FINDING] : [] } })
+        }),
+        'DELETE /api/policy-uploads/1/rules/r1': () => json(200, ruleSet({ facts: [VOLT], rules: [{ ...RULE, id: 'r2' }] })),
+      })
+      const section = wrapper.get('[aria-label="Rules"]')
+      expect(section.text()).toContain('1 range finding')
+      await section.get('[aria-label="Delete rule r1"]').trigger('click')
+      await flushPromises()
+      await confirm(wrapper)
+      expect(calls).toBe(2)
+      expect(section.text()).not.toContain('range finding')
+      expect(section.findAll('.chip')).toHaveLength(0)
+    })
+
+    it('shows nothing about findings when there are none', async () => {
+      const { wrapper } = await open(withFindings(() => json(200, { ok: true, result: { upload_id: '1', findings: [] } })))
+      expect(wrapper.get('[aria-label="Rules"]').text()).not.toMatch(/range finding|Range findings/)
+    })
+
+    it('keeps the table usable, warns, and retries when the check fails; never says no findings', async () => {
+      let n = 0
+      const { wrapper } = await open(
+        withFindings(() => (n++ === 0 ? err(500, 'Internal', 'boom') : json(200, { ok: true, result: { upload_id: '1', findings: [FINDING] } }))),
+      )
+      const section = wrapper.get('[aria-label="Rules"]')
+      expect(section.text()).toContain('Range findings could not be checked.')
+      expect(section.findAll('tbody tr')).toHaveLength(2)
+      await click(wrapper, 'Retry')
+      expect(section.text()).not.toContain('could not be checked')
+      expect(section.text()).toContain('1 range finding')
     })
   })
 })

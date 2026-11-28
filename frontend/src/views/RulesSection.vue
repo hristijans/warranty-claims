@@ -2,7 +2,7 @@
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   createRule,
@@ -12,6 +12,7 @@ import {
   updateRule,
   type Clause,
   type FactView,
+  type Finding,
   type Outcome,
   type RuleInput,
   type RuleSet,
@@ -24,8 +25,30 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConditionBuilder from './ConditionBuilder.vue'
 import { clauseLabel, conditionFacts, fromCondition, newTerm, toCondition, type Group, type TermDraft } from './ruleDraft'
 
-const props = defineProps<{ uploadId: string; facts: FactView[]; rules: RuleView[]; clauses: Clause[]; editable: boolean }>()
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string] }>()
+const props = defineProps<{
+  uploadId: string
+  facts: FactView[]
+  rules: RuleView[]
+  clauses: Clause[]
+  editable: boolean
+  findings: Finding[]
+  findingsState: 'loading' | 'ok' | 'failed'
+}>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; 'open-clause': [clauseId: string]; 'retry-findings': [] }>()
+
+const KIND_LABEL = { gap: 'Gap', overlap: 'Overlap' } as const
+const findingsOf = (ruleId: string) => props.findingsState !== 'ok' ? [] : props.findings.filter((f) => f.rules.some((r) => r.id === ruleId))
+const shownFinding = ref<string>()
+watch(() => props.findings, () => (shownFinding.value = undefined))
+const shown = computed(() => props.findingsState !== 'ok' ? undefined : props.findings.find((f) => f.finding_id === shownFinding.value))
+const toggleFinding = (id: string) => (shownFinding.value = shownFinding.value === id ? undefined : id)
+const intervalText = (f: Finding) => {
+  const i = f.interval
+  const lo = i.lower ?? '-∞'
+  const hi = i.upper ?? '∞'
+  return `${i.lower_closed ? '[' : '('}${lo}, ${hi}${i.upper_closed ? ']' : ')'}${f.unit ? ` ${f.unit}` : ''}`
+}
+const findingsCount = computed(() => props.findings.length)
 
 const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: 'replace', label: 'Replace' },
@@ -151,8 +174,10 @@ const dialogOpen = computed({
   <section class="rules" aria-label="Rules">
     <header class="head">
       <h3>Rules</h3>
+      <span v-if="findingsState === 'ok' && findingsCount" class="findings-count">{{ findingsCount }} range {{ findingsCount === 1 ? 'finding' : 'findings' }}</span>
       <Button v-if="editable && rules.length" label="Add rule" size="small" @click="startCreate" />
     </header>
+    <Banner v-if="findingsState === 'failed'" variant="warning" message="Range findings could not be checked." :action="{ label: 'Retry' }" @action="emit('retry-findings')" />
 
     <Banner v-if="editNotice" variant="warning" :message="editNotice" />
     <form v-if="open" class="panel" novalidate @submit.prevent="save">
@@ -185,7 +210,10 @@ const dialogOpen = computed({
       </thead>
       <tbody>
         <tr v-for="r in rules" :key="r.id">
-          <td class="summary" :title="r.summary">{{ r.summary }}</td>
+          <td class="summary" :title="r.summary">
+            {{ r.summary }}
+            <button v-for="f in findingsOf(r.id)" :key="f.finding_id" type="button" :class="['chip', `chip-${f.kind}`]" :aria-label="`${KIND_LABEL[f.kind]} in ${f.fact_name} ${intervalText(f)}`" :aria-expanded="shownFinding === f.finding_id" @click="toggleFinding(f.finding_id)">{{ KIND_LABEL[f.kind] }}</button>
+          </td>
           <td :class="['outcome', `outcome-${r.outcome}`]">{{ outcomeLabel(r.outcome) }}</td>
           <td class="num mono">{{ r.priority }}</td>
           <td>
@@ -200,6 +228,17 @@ const dialogOpen = computed({
         </tr>
       </tbody>
     </table>
+
+    <div v-if="shown" class="finding" role="status" aria-label="Range finding">
+      <strong>{{ KIND_LABEL[shown.kind] }}</strong> in <strong>{{ shown.fact_name }}</strong>
+      <span class="mono"> {{ intervalText(shown) }}</span>
+      <p class="muted">
+        {{ shown.kind === 'gap' ? 'No rule with the same other conditions covers this part. Rules compared:' : 'More than one rule covers this part:' }}
+      </p>
+      <ul>
+        <li v-for="r in shown.rules" :key="r.id">{{ r.summary }}</li>
+      </ul>
+    </div>
 
     <ConfirmDialog
       v-model:open="dialogOpen"
@@ -322,6 +361,31 @@ h3 {
   padding: 0;
   color: var(--p-graphite-accent);
   cursor: pointer;
+}
+.findings-count {
+  margin-left: auto;
+  margin-right: var(--p-graphite-spacing-2);
+  color: var(--p-graphite-warning);
+  font-weight: 600;
+}
+.chip {
+  margin-left: var(--p-graphite-spacing-2);
+  padding: 0 var(--p-graphite-spacing-2);
+  border: 1px solid var(--p-graphite-warning);
+  border-radius: var(--p-graphite-radii-md);
+  background: var(--p-graphite-warning-tint);
+  color: var(--p-graphite-warning);
+  font: inherit;
+  cursor: pointer;
+}
+.finding {
+  padding: var(--p-graphite-spacing-3);
+  border: 1px solid var(--p-graphite-warning);
+  border-radius: var(--p-graphite-radii-md);
+}
+.finding p,
+.finding ul {
+  margin: var(--p-graphite-spacing-1) 0;
 }
 .muted {
   color: var(--p-graphite-muted);

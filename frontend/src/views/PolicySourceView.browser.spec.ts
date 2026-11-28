@@ -30,6 +30,9 @@ describe('PolicySourceView in a real browser', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
+        if (new URL(req.url).pathname.endsWith('/range-findings')) {
+          return new Response(JSON.stringify({ ok: true, result: { upload_id: '1', findings: [] } }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
         if (new URL(req.url).pathname.endsWith('/rule-set')) {
           const rs = { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [] }
           return new Response(JSON.stringify({ ok: true, result: rs }), { status: 200, headers: { 'content-type': 'application/json' } })

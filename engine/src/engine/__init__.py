@@ -1,6 +1,7 @@
 """Pure domain engine. Imports nothing from the repo and no framework, DB or network."""
 
 from engine.canonical import canonical_bytes, content_hash
+from engine.findings import Finding, find_range_findings
 from engine.intervals import Interval
 from engine.numbers import StrictDecimal, canonical_decimal
 from engine.schema import (
@@ -40,6 +41,7 @@ __all__ = [
     "Condition",
     "DateValue",
     "Fact",
+    "Finding",
     "FactType",
     "Includes",
     "InRange",
@@ -58,6 +60,7 @@ __all__ = [
     "TextValue",
     "Value",
     "Violation",
+    "find_range_findings",
     "ViolationCode",
     "canonical_bytes",
     "canonical_decimal",
