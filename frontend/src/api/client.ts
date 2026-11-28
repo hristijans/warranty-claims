@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 
 import type { paths as catalogPaths } from './generated/catalog'
+import type { paths as policiesPaths } from './generated/policies'
 import type { paths } from './generated/schema'
 
 const NO_UNAUTHORIZED_HOOK = ['/api/auth/login', '/api/auth/me']
@@ -46,3 +47,4 @@ function build<P extends object>() {
 
 export const client = build<paths>()
 export const catalogClient = build<catalogPaths>()
+export const policiesClient = build<policiesPaths>()

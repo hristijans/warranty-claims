@@ -66,3 +66,5 @@ export interface DataTableRow {
 }
 
 export const PAGE_SIZE = 25
+
+export const POLICY_PDF_LIMIT = 10 * 1024 * 1024

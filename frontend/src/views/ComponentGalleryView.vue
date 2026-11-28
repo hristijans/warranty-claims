@@ -5,8 +5,9 @@ import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FileDrop from '@/components/FileDrop.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
-import { CLAIM_STATUSES, EMPTY_STATES, POLICY_STATUSES } from '@/components/types'
+import { CLAIM_STATUSES, EMPTY_STATES, POLICY_PDF_LIMIT, POLICY_STATUSES } from '@/components/types'
 
 const confirmOpen = ref(false)
 const deleteOpen = ref(false)
@@ -23,6 +24,8 @@ const tableRows = Array.from({ length: 60 }, (_, i) => ({
   created: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
 }))
 const clicked = ref('')
+const dropped = ref<File | null>(null)
+const sample = new File(['x'], 'policy.pdf')
 const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
 </script>
 
@@ -62,6 +65,16 @@ const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
       <DataTable :columns="tableColumns" :rows="[]" sort-key="created">
         <template #empty><EmptyState title="No brands yet." /></template>
       </DataTable>
+    </section>
+
+    <h2>file-drop</h2>
+    <section class="stack">
+      <h3>idle, selected, error (pick a non-PDF or a file over 10 MB)</h3>
+      <FileDrop accept=".pdf,application/pdf" type-label="PDF" :max-bytes="POLICY_PDF_LIMIT" :file="dropped" @select="dropped = $event" @clear="dropped = null" />
+      <h3>uploading</h3>
+      <FileDrop accept=".pdf,application/pdf" type-label="PDF" :max-bytes="POLICY_PDF_LIMIT" :file="sample" busy />
+      <h3>failed</h3>
+      <FileDrop accept=".pdf,application/pdf" type-label="PDF" :max-bytes="POLICY_PDF_LIMIT" :file="sample" failed @retry="last = 'file retry'" />
     </section>
 
     <h2>confirm-dialog</h2>

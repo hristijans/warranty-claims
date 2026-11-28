@@ -342,6 +342,7 @@ class DownloadUrlEnvelope(Schema):
     "/internal/policy-attempts/{attempt_id}/download-url",
     response={200: DownloadUrlEnvelope, 403: ErrorEnvelope, 409: ErrorEnvelope, 422: ErrorEnvelope},
     auth=service_token,
+    include_in_schema=False,
 )
 def issue_download_url(
     request: HttpRequest,
@@ -359,7 +360,7 @@ def issue_download_url(
     )
 
 
-@router.get("/internal/policy-files/{token}", auth=None)
+@router.get("/internal/policy-files/{token}", auth=None, include_in_schema=False)
 def download_file(request: HttpRequest, token: str) -> FileResponse:
     attempt_id = storage.attempt_id_from_token(token)
     attempt = UploadAttempt.objects.filter(pk=attempt_id).first() if attempt_id else None
@@ -400,6 +401,7 @@ def _normalize(text: str) -> str:
     "/internal/extraction-results",
     response={200: ResultEnvelope, 403: ErrorEnvelope, 409: ErrorEnvelope, 422: ErrorEnvelope},
     auth=service_token,
+    include_in_schema=False,
 )
 def report_extraction(
     request: HttpRequest,

@@ -23,8 +23,7 @@ export const routes = [
     { path: '/claims/new', name: 'new-claim', title: 'New claim', roles: ['technician'] },
     { path: '/claims', name: 'my-claims', title: 'My claims', roles: ['technician'] },
     { path: '/customers', name: 'customers', title: 'Customers', roles: ['technician', 'admin'] },
-    { path: '/policies', name: 'policies', title: 'Policies', roles: ['admin'] },
-    { path: '/review', name: 'review', title: 'Awaiting review', roles: ['admin'] },
+        { path: '/review', name: 'review', title: 'Awaiting review', roles: ['admin'] },
     { path: '/all-claims', name: 'all-claims', title: 'All claims', roles: ['admin'] },
   ].map(({ path, name, title, roles }) => ({
     path,
@@ -32,6 +31,18 @@ export const routes = [
     component: () => import('@/views/PlaceholderView.vue'),
     meta: { title, roles },
   })),
+  {
+    path: '/policies',
+    name: 'policies',
+    component: () => import('@/views/PoliciesView.vue'),
+    meta: { title: 'Policies', roles: ['admin'] },
+  },
+  {
+    path: '/policies/upload',
+    name: 'policy-upload',
+    component: () => import('@/views/PolicyUploadView.vue'),
+    meta: { title: 'Upload policy', roles: ['admin'] },
+  },
   {
     path: '/brands',
     name: 'brands',
