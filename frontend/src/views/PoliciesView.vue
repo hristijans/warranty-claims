@@ -84,6 +84,10 @@ const formatTime = (iso: string) => {
 }
 const label = (status: string): PolicyStatus => STATUS[status] ?? 'Ingesting'
 const goUpload = () => router.push('/policies/upload')
+// Only a policy that finished extracting can be opened.
+const open = (id: string) => {
+  if (uploads.value.find((u) => u.id === id)?.openable) void router.push(`/policies/${id}`)
+}
 
 // Upload the file again, for a failed row. The failed attempt stays in the history.
 const target = ref<PolicyUpload | null>(null)
@@ -162,7 +166,7 @@ async function send() {
       </div>
     </section>
 
-    <DataTable :columns="columns" :rows="rows" sort-key="created_at" :loading="loading" :error="loadError" @retry="load()">
+    <DataTable :columns="columns" :rows="rows" sort-key="created_at" :loading="loading" :error="loadError" @retry="load()" @row-click="open">
       <template #cell-status="{ row }">
         <StatusBadge :status="label(String(row.status))" />
         <span v-if="row.status === 'ingestion_failed'" class="fail-note" role="alert" :title="String(row.failure_message)">{{ row.failure_message }}</span>

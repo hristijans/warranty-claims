@@ -54,6 +54,7 @@ class UploadAttempt(models.Model):
     failure_reason = models.CharField(max_length=20, choices=FailureReason.choices, blank=True)
     text_file = models.FileField(upload_to="policy-text/", null=True, blank=True)
     page_offsets = models.JSONField(default=list)
+    next_clause_label = models.PositiveIntegerField(default=1)  # labels are never reused
     created_at = models.DateTimeField(default=timezone.now)
     finished_at = models.DateTimeField(null=True, blank=True)
 
@@ -105,3 +106,21 @@ class PolicyVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{type(self).__name__} {self.pk}"
+
+
+class Clause(models.Model):
+    """A span of an attempt's stored text. Labels are allocated once and never reused."""
+
+    attempt = models.ForeignKey(UploadAttempt, on_delete=models.PROTECT, related_name="clauses")
+    label = models.PositiveIntegerField()
+    char_start = models.PositiveIntegerField()
+    char_end = models.PositiveIntegerField()  # exclusive
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["attempt", "label"], name="clause_label_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"C{self.label}"

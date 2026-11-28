@@ -19,6 +19,7 @@ from commands.service_auth import service_token
 from engine import RuleSet
 
 from . import enqueue, storage
+from .common import UploadOut, _parse_id, _upload_out
 from .models import (
     AttemptStatus,
     FailureReason,
@@ -46,36 +47,6 @@ MAX_PAGES = 2000
 _admin = require_role(ROLE_ADMIN)
 
 
-class NamedRef(Schema):
-    id: str
-    name: str
-
-
-class AttemptOut(Schema):
-    id: str
-    number: int
-    file_name: str
-    size: int
-    status: str
-    failure_reason: str | None
-    failure_message: str | None
-    created_at: str
-
-
-class UploadOut(Schema):
-    id: str
-    brand: NamedRef
-    battery_types: list[NamedRef]
-    file_name: str
-    size: int
-    status: str
-    failure_reason: str | None
-    failure_message: str | None
-    openable: bool
-    created_at: str
-    attempts: list[AttemptOut]
-
-
 class UploadEnvelope(Schema):
     ok: Literal[True]
     result: UploadOut
@@ -84,53 +55,6 @@ class UploadEnvelope(Schema):
 class UploadListEnvelope(Schema):
     ok: Literal[True]
     result: list[UploadOut]
-
-
-def _reason(attempt: UploadAttempt) -> tuple[str | None, str | None]:
-    if not attempt.failure_reason:
-        return None, None
-    return attempt.failure_reason, FailureReason(attempt.failure_reason).label
-
-
-def _attempt_out(attempt: UploadAttempt) -> AttemptOut:
-    reason, message = _reason(attempt)
-    return AttemptOut(
-        id=str(attempt.pk),
-        number=attempt.number,
-        file_name=attempt.file_name,
-        size=attempt.size,
-        status=attempt.status,
-        failure_reason=reason,
-        failure_message=message,
-        created_at=attempt.created_at.isoformat(),
-    )
-
-
-def _upload_out(upload: PolicyUpload) -> UploadOut:
-    attempts = list(upload.attempts.order_by("-number"))
-    latest = attempts[0]
-    reason, message = _reason(latest)
-    return UploadOut(
-        id=str(upload.pk),
-        brand=NamedRef(id=str(upload.brand_id), name=upload.brand.name),
-        battery_types=[
-            NamedRef(id=str(t.pk), name=t.name) for t in upload.battery_types.order_by("name")
-        ],
-        file_name=latest.file_name,
-        size=latest.size,
-        status=upload.status,
-        failure_reason=reason,
-        failure_message=message,
-        openable=upload.status == UploadStatus.READY_FOR_REVIEW,
-        created_at=upload.created_at.isoformat(),
-        attempts=[_attempt_out(a) for a in attempts],
-    )
-
-
-def _parse_id(raw: str, what: str) -> int:
-    if not (raw.isascii() and raw.isdigit() and len(raw) <= 18):
-        raise validation_error(f"{what} does not exist")
-    return int(raw)
 
 
 def _read_pdf(file: UploadedFile | None) -> tuple[bytes, str]:
@@ -503,5 +427,8 @@ def _valid_offsets(offsets: list[int], length: int) -> bool:
     )
 
 
+from .clause_api import router as clause_router  # noqa: E402
+
 api.add_router("", router)
+api.add_router("", clause_router)
 __all__ = ["CommandError", "ErrorCode", "api"]

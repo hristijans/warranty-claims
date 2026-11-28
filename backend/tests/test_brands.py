@@ -366,6 +366,8 @@ POLICY_COMMANDS = {
     "policy_upload.reupload",
     "policy_upload.report_extraction",
     "policy_upload.issue_download_url",
+    "clause.split",
+    "clause.merge",
 }
 
 

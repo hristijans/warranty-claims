@@ -44,6 +44,12 @@ export const routes = [
     meta: { title: 'Upload policy', roles: ['admin'] },
   },
   {
+    path: '/policies/:id',
+    name: 'policy-source',
+    component: () => import('@/views/PolicySourceView.vue'),
+    meta: { title: 'Policy', roles: ['admin'] },
+  },
+  {
     path: '/brands',
     name: 'brands',
     component: () => import('@/views/BrandsView.vue'),

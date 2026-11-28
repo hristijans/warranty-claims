@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import Button from 'primevue/button'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import { getSource, inUse, mergeWithNext, newIdempotencyKey, splitClause, type PolicySource } from '@/api/policies'
+import Banner from '@/components/Banner.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+
+const route = useRoute()
+const router = useRouter()
+const uploadId = String(route.params.id)
+
+const source = ref<PolicySource>()
+const loading = ref(true)
+const loadError = ref<string>()
+const unavailable = ref(false)
+
+async function load() {
+  loading.value = true
+  loadError.value = undefined
+  unavailable.value = false
+  const res = await getSource(uploadId)
+  if (res.ok) {
+    source.value = res.result
+    const wanted = typeof route.query.clause === 'string' ? route.query.clause : undefined
+    if (wanted) await select(wanted)
+  } else if (res.error.message.includes('HTTP 404')) {
+    // The server answers 404 without an envelope when the policy is not ready: no clause view.
+    unavailable.value = true
+  } else loadError.value = res.error.message
+  loading.value = false
+}
+onMounted(load)
+
+const selectedId = ref<string>()
+const caret = ref<number | null>(null)
+const notice = ref<string>()
+const busy = ref(false)
+const failure = ref<string>()
+const textEls = new Map<string, HTMLElement>()
+const rowEls = new Map<string, HTMLElement>()
+
+const clauses = computed(() => source.value?.clauses ?? [])
+const selected = computed(() => clauses.value.find((c) => c.id === selectedId.value))
+const selectedIndex = computed(() => clauses.value.findIndex((c) => c.id === selectedId.value))
+const hasNext = computed(() => selectedIndex.value >= 0 && selectedIndex.value < clauses.value.length - 1)
+
+async function select(id: string) {
+  if (selectedId.value !== id) caret.value = null
+  selectedId.value = id
+  notice.value = undefined
+  failure.value = undefined
+  await nextTick()
+  rowEls.get(id)?.scrollIntoView?.({ block: 'nearest' })
+}
+
+// The caret is the character offset inside the stored text, read from the user's selection.
+function recordCaret(clauseId: string) {
+  const el = textEls.get(clauseId)
+  const sel = window.getSelection()
+  const clause = clauses.value.find((c) => c.id === clauseId)
+  const node = sel?.anchorNode
+  // Only a caret inside the text node counts; the server counts code points, JS strings count UTF-16 units.
+  if (!el || !clause || !sel || !node || !sel.isCollapsed || node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return
+  const range = document.createRange()
+  range.setStart(el, 0)
+  range.setEnd(node, sel.anchorOffset)
+  caret.value = clause.char_start + Array.from(range.toString()).length
+}
+
+const inUseMessage = (count: number) => `In use by ${count} rules and questions. Unlink them first.`
+let attempt: { sig: string; key: string } | null = null
+
+async function run(sig: string, call: (key: string) => ReturnType<typeof mergeWithNext>) {
+  if (busy.value) return
+  if (!attempt || attempt.sig !== sig) attempt = { sig, key: newIdempotencyKey() }
+  busy.value = true
+  notice.value = failure.value = undefined
+  const res = await call(attempt.key)
+  busy.value = false
+  if (res.ok) {
+    attempt = null
+    source.value = res.result
+    caret.value = null
+    if (!clauses.value.some((c) => c.id === selectedId.value)) selectedId.value = undefined
+    return
+  }
+  const used = inUse(res.error)
+  if (used) {
+    attempt = null
+    notice.value = inUseMessage(used.count)
+  } else {
+    if (res.error.code !== 'Transient') attempt = null
+    failure.value = res.error.message
+    // A rejected id or offset means this list is stale: show the current clauses again.
+    if (res.error.code === 'Validation') {
+      const fresh = await getSource(uploadId)
+      if (fresh.ok) {
+        source.value = fresh.result
+        selectedId.value = undefined
+        caret.value = null
+      }
+    }
+  }
+}
+
+function split() {
+  const clause = selected.value
+  const at = caret.value
+  if (!clause || at === null) return
+  // The count is known before the call, so a linked clause is refused without asking the server.
+  if (clause.link_count > 0) return void (notice.value = inUseMessage(clause.link_count))
+  void run(`split|${clause.id}|${at}`, (key) => splitClause(uploadId, clause.id, at, key))
+}
+function merge() {
+  const clause = selected.value
+  if (!clause || !hasNext.value) return
+  const next = clauses.value[selectedIndex.value + 1]!
+  const count = clause.link_count + next.link_count
+  if (count > 0) return void (notice.value = inUseMessage(count))
+  void run(`merge|${clause.id}`, (key) => mergeWithNext(uploadId, clause.id, key))
+}
+</script>
+
+<template>
+  <main class="screen">
+    <p v-if="loading" class="muted" role="status">Loading...</p>
+    <Banner v-else-if="loadError" variant="danger" :message="loadError" :action="{ label: 'Retry' }" @action="load" />
+    <EmptyState v-else-if="unavailable || !source" title="This policy has no source text yet." :action="{ label: 'Back to policies' }" @action="router.push('/policies')" />
+    <template v-else>
+      <header class="head">
+        <h1>{{ source.upload.brand.name }}</h1>
+        <span class="types">{{ source.upload.battery_types.map((t) => t.name).join(', ') }}</span>
+        <StatusBadge status="Ready for review" />
+      </header>
+
+      <div class="split">
+        <section class="panel" aria-label="Policy source">
+          <Banner v-if="notice" variant="warning" :message="notice" />
+          <Banner v-if="failure" variant="danger" :message="failure" />
+          <EmptyState v-if="!clauses.length" title="No text found." />
+          <ol class="clauses">
+            <li
+              v-for="c in clauses"
+              :key="c.id"
+              :ref="(el) => el && rowEls.set(c.id, el as HTMLElement)"
+              :class="['clause', { 'clause-selected': c.id === selectedId }]"
+              :aria-current="c.id === selectedId ? 'true' : undefined"
+            >
+              <button type="button" class="clause-head" @click="select(c.id)">
+                <span class="mono">{{ c.label }}</span>
+                <span class="mono">p. {{ c.page }}</span>
+                <span v-if="c.link_count" class="links">{{ c.link_count }} linked</span>
+              </button>
+              <p
+                :ref="(el) => el && textEls.set(c.id, el as HTMLElement)"
+                class="clause-text"
+                @mouseup="recordCaret(c.id)"
+                @keyup="recordCaret(c.id)"
+                @click="select(c.id)"
+              >{{ c.text }}</p>
+              <div v-if="c.id === selectedId" class="tools">
+                <Button
+                  label="Split here"
+                  severity="secondary"
+                  size="small"
+                  :disabled="busy || caret === null"
+                  @mousedown.prevent
+                  @click="split"
+                />
+                <Button label="Merge with next" severity="secondary" size="small" :disabled="busy || !hasNext" @click="merge" />
+                <ul v-if="c.linked.length" class="linked" aria-label="Linked rules and questions">
+                  <li v-for="l in c.linked" :key="`${l.kind}-${l.id}`">{{ l.kind === 'rule' ? 'Rule' : 'Question' }} {{ l.id }}</li>
+                </ul>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section class="editor" aria-label="Editor">
+          <EmptyState title="Rules and questions are written here." />
+        </section>
+      </div>
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.screen {
+  padding: var(--p-graphite-spacing-6);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--p-graphite-spacing-3);
+}
+.types,
+.muted {
+  color: var(--p-graphite-muted);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--p-graphite-spacing-4);
+}
+.panel {
+  max-height: 70vh;
+  overflow-y: auto;
+  border: 1px solid var(--p-graphite-border);
+  border-radius: var(--p-graphite-radii-md);
+}
+.clauses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.clause {
+  padding: var(--p-graphite-spacing-2) var(--p-graphite-spacing-3);
+  border-bottom: 1px solid var(--p-graphite-border);
+}
+.clause-selected {
+  background: var(--p-graphite-info-tint);
+}
+.clause-head {
+  display: flex;
+  gap: var(--p-graphite-spacing-3);
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.mono {
+  font-family: var(--p-graphite-typography-mono-font-family, ui-monospace, monospace);
+}
+.links {
+  color: var(--p-graphite-info);
+}
+.clause-text {
+  margin: var(--p-graphite-spacing-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--p-graphite-spacing-2);
+  margin-top: var(--p-graphite-spacing-2);
+}
+.linked {
+  margin: 0;
+  padding-left: var(--p-graphite-spacing-4);
+}
+.editor {
+  border: 1px dashed var(--p-graphite-border);
+  border-radius: var(--p-graphite-radii-md);
+}
+</style>

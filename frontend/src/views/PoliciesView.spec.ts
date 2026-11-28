@@ -231,4 +231,18 @@ describe('PoliciesView', () => {
     mounted.push(m.wrapper as VueWrapper)
     expect(m.router.currentRoute.value.name).toBe('forbidden')
   })
+
+  it('opens a ready row and ignores ingesting and failed rows', async () => {
+    const { wrapper, router } = await open({
+      'GET /api/policy-uploads': list(upload('1', 'ingesting'), upload('2', 'ingestion_failed'), upload('3', 'ready_for_review')),
+    })
+    for (const status of ['Ingesting', 'Ingestion failed']) {
+      const row = wrapper.findAll('tbody tr').find((r) => r.text().includes(status))!
+      await row.trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/policies')
+    }
+    await wrapper.findAll('tbody tr').find((r) => r.text().includes('Ready for review'))!.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/policies/3'))
+  })
 })

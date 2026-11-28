@@ -39,3 +39,26 @@ export const reupload = (uploadId: string, file: File, key: string) =>
       params: { path: { upload_id: uploadId }, header: { 'Idempotency-Key': key } },
     }),
   )
+
+export type Clause = components['schemas']['ClauseOut']
+export type PolicySource = components['schemas']['SourceOut']
+
+export const getSource = (uploadId: string) =>
+  settle<PolicySource>(policiesClient.GET('/api/policy-uploads/{upload_id}/source', { params: { path: { upload_id: uploadId } } }))
+
+export const splitClause = (uploadId: string, clauseId: string, offset: number, key: string) =>
+  settle<PolicySource>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/clauses/{clause_id}/split', {
+      body: { offset },
+      params: { path: { upload_id: uploadId, clause_id: clauseId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+export const mergeWithNext = (uploadId: string, clauseId: string, key: string) =>
+  settle<PolicySource>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/clauses/{clause_id}/merge-next', {
+      params: { path: { upload_id: uploadId, clause_id: clauseId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+export { inUse } from './brands'
