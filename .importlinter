@@ -7,6 +7,7 @@ root_packages =
     accounts
     catalog
     commands
+    policies
 include_external_packages = True
 
 [importlinter:contract:engine-is-pure]
@@ -20,6 +21,7 @@ forbidden_modules =
     accounts
     catalog
     commands
+    policies
     ai_service
     django
     ninja
@@ -53,6 +55,7 @@ source_modules =
     accounts
     catalog
     commands
+    policies
 forbidden_modules =
     ai_service
 
@@ -67,6 +70,7 @@ forbidden_modules =
     accounts
     catalog
     commands
+    policies
     django
     ninja
 

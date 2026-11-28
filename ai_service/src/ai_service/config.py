@@ -13,3 +13,17 @@ def broker_url() -> str:
     if not url:
         raise RuntimeError("AI_BROKER_URL is required")
     return url
+
+
+def backend_url() -> str:
+    url = os.environ.get("BACKEND_URL")
+    if not url:
+        raise RuntimeError("BACKEND_URL is required")
+    return url.rstrip("/")
+
+
+def service_token() -> str:
+    token = os.environ.get("AI_SERVICE_TOKEN")
+    if not token:
+        raise RuntimeError("AI_SERVICE_TOKEN is required")
+    return token

@@ -9,3 +9,4 @@ node_modules/
 frontend/dist/
 .idea/
 frontend/src/**/__screenshots__/
+backend/media/

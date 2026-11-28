@@ -42,7 +42,7 @@ extend-exclude = ["frontend/node_modules", "documents", "_bmad", ".claude"]
 select = ["E", "F", "I", "B", "UP", "DJ"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ai_service", "config", "health", "accounts", "catalog", "commands", "engine", "backend"]
+known-first-party = ["ai_service", "policies", "config", "health", "accounts", "catalog", "commands", "engine", "backend"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -68,4 +68,5 @@ env = [
     "POSTGRES_APP_PASSWORD=test",
     "DJANGO_INSECURE_COOKIES=1",
     "AI_BROKER_URL=memory://",
+    "AI_SERVICE_TOKEN=test-service-token",
 ]

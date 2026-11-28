@@ -90,9 +90,11 @@ def run_command(
     payload: dict[str, Any],
     idempotency_key: str | None,
     handler: Handler,
+    *,
+    csrf: bool = True,
 ) -> HttpResponse:
     """Run `handler` once per (principal, command, key); replay the stored response otherwise."""
-    if check_csrf(request) is not None:
+    if csrf and check_csrf(request) is not None:
         return error_response(CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "CSRF check failed"))
     try:
         key = _clean_key(idempotency_key)

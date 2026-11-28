@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "accounts",
     "commands",
     "catalog",
+    "policies",
     "health",
 ]
 
@@ -58,3 +59,12 @@ CSRF_COOKIE_SECURE = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
+
+# Uploaded policy PDFs and extracted text live in Django-owned file storage.
+MEDIA_ROOT = Path(optional("MEDIA_ROOT", str(BASE_DIR / "media")))
+# The AI service calls internal endpoints with this shared token; empty disables them.
+AI_SERVICE_TOKEN = optional("AI_SERVICE_TOKEN", "")
+# Broker the ai worker listens on; the backend only publishes to it.
+AI_BROKER_URL = optional("AI_BROKER_URL", "")
+# Extraction results carry the whole policy text as JSON (up to 5M characters).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024 * 1024

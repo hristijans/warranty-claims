@@ -361,8 +361,17 @@ REPLAY_CASES: dict[str, Callable[[], tuple[str, str, dict[str, Any] | None]]] = 
 }
 
 
+POLICY_COMMANDS = {
+    "policy_upload.create",
+    "policy_upload.reupload",
+    "policy_upload.report_extraction",
+    "policy_upload.issue_download_url",
+}
+
+
 def test_every_registered_command_has_a_replay_case() -> None:
-    assert registered_commands() == set(REPLAY_CASES)
+    # Policy commands take multipart or service-token calls; their replays are in test_policies.py.
+    assert registered_commands() - POLICY_COMMANDS == set(REPLAY_CASES)
 
 
 @pytest.mark.parametrize("command", sorted(REPLAY_CASES))

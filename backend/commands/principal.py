@@ -5,6 +5,7 @@ from django.http import HttpRequest
 from accounts.models import User
 
 KIND_USER = "user"
+KIND_SERVICE = "service"
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,8 @@ class Principal:
 def principal_from_request(request: HttpRequest) -> Principal:
     """The principal always comes from the session, never from the request body."""
     user = getattr(request, "auth", None)
+    if isinstance(user, Principal) and user.kind == KIND_SERVICE:
+        return user
     if not isinstance(user, User):
         raise TypeError("command endpoints must be guarded by an auth callable")
     return Principal(kind=KIND_USER, id=str(user.pk))

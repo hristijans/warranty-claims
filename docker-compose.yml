@@ -56,6 +56,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
+      AI_BROKER_URL: redis://valkey:6379/1
+      MEDIA_ROOT: /data/media
+    volumes:
+      - mediadata:/data/media
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -63,6 +68,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -112,8 +119,12 @@ services:
     command: ["celery", "-A", "ai_service.celery_app", "worker", "-Q", "ai", "-n", "ai@%h", "--loglevel=INFO"]
     environment:
       AI_BROKER_URL: redis://valkey:6379/1
+      BACKEND_URL: http://backend:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
     depends_on:
       valkey:
+        condition: service_healthy
+      backend:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "celery -A ai_service.celery_app inspect ping -d ai@$$HOSTNAME -t 5"]
@@ -143,3 +154,4 @@ services:
 volumes:
   pgdata:
   valkeydata:
+  mediadata:
