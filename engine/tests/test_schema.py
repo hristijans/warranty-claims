@@ -8,12 +8,17 @@ from pydantic import ValidationError
 from engine import (
     RULESET_SCHEMA_VERSION,
     And,
+    BooleanValue,
     Comparison,
+    DateValue,
     Fact,
     FactType,
+    Includes,
     InRange,
     Interval,
     Not,
+    NumberValue,
+    OneOf,
     Or,
     Outcome,
     Question,
@@ -21,12 +26,14 @@ from engine import (
     RuleSet,
     RuleSetInvalid,
     SourceClause,
+    TextValue,
     ViolationCode,
     canonical_bytes,
+    canonical_decimal,
     content_hash,
     validate_rule_set,
 )
-from engine.schema import BooleanValue, DateValue, NumberValue, TextValue
+from engine.version import ENGINE_VERSION
 
 
 def iv(lo: str | None, hi: str | None, lc: bool, uc: bool) -> Interval:
@@ -49,19 +56,27 @@ def rule(rid: str = "r1", fact: str = "volts", priority: int = 1) -> Rule:
 def valid_set() -> RuleSet:
     return RuleSet(
         facts=(
-            Fact(id="volts", type=FactType.NUMBER, unit="V", valid_range=iv("0", "20", True, True)),
-            Fact(id="swollen", type=FactType.BOOLEAN),
-            Fact(id="bought", type=FactType.DATE),
-            Fact(id="note", type=FactType.TEXT),
-            Fact(id="kind", type=FactType.CHOICE, options=("a", "b")),
+            Fact(
+                id="volts",
+                name="Volts",
+                type=FactType.NUMBER,
+                unit="V",
+                valid_range=iv("0", "20", True, True),
+            ),
+            Fact(id="swollen", name="Swollen", type=FactType.BOOLEAN),
+            Fact(id="bought", name="Bought", type=FactType.DATE),
+            Fact(id="kind", name="Kind", type=FactType.CHOICE, options=("a", "b")),
+            Fact(id="tags", name="Tags", type=FactType.MULTI_CHOICE, options=("x", "y")),
+            Fact(id="photo", name="Photo", type=FactType.FILE),
         ),
         questions=(
-            Question(id="q1", fact_id="volts", text="Voltage?", order=1),
+            Question(id="q1", fact_id="volts", text="Voltage?", order=1, source_clause=CLAUSE),
             Question(
                 id="q2",
                 fact_id="swollen",
                 text="Swollen?",
                 order=2,
+                source_clause=CLAUSE,
                 trigger=Comparison(
                     fact_id="volts", op="lt", value=NumberValue(value=Decimal("12.5"))
                 ),
@@ -85,7 +100,7 @@ def valid_set() -> RuleSet:
                                     op="ge",
                                     value=DateValue(value=date(2026, 1, 1)),
                                 ),
-                                Comparison(fact_id="note", op="ne", value=TextValue(value="x")),
+                                OneOf(fact_id="kind", options=("a",)),
                             )
                         ),
                     )
@@ -139,7 +154,10 @@ def test_duplicate_order() -> None:
 
 def test_fact_with_two_questions() -> None:
     rs = valid_set()
-    qs = (*rs.questions, Question(id="q3", fact_id="volts", text="Again?", order=3))
+    qs = (
+        *rs.questions,
+        Question(id="q3", fact_id="volts", text="Again?", order=3, source_clause=CLAUSE),
+    )
     assert ViolationCode.FACT_HAS_MULTIPLE_QUESTIONS in codes(
         rs.model_copy(update={"questions": qs})
     )
@@ -148,12 +166,13 @@ def test_fact_with_two_questions() -> None:
 def test_question_and_trigger_unknown_fact() -> None:
     rs = valid_set()
     qs = (
-        Question(id="q3", fact_id="nope", text="?", order=3),
+        Question(id="q3", fact_id="nope", text="?", order=3, source_clause=CLAUSE),
         Question(
             id="q4",
-            fact_id="note",
+            fact_id="kind",
             text="?",
             order=4,
+            source_clause=CLAUSE,
             trigger=Comparison(fact_id="ghost", op="eq", value=BooleanValue(value=True)),
         ),
     )
@@ -174,16 +193,27 @@ def test_trigger_cycle() -> None:
         return Comparison(fact_id=fact, op="eq", value=BooleanValue(value=True))
 
     rs = RuleSet(
-        facts=(Fact(id="a", type=FactType.BOOLEAN), Fact(id="b", type=FactType.BOOLEAN)),
+        facts=(
+            Fact(id="a", name="A", type=FactType.BOOLEAN),
+            Fact(id="b", name="B", type=FactType.BOOLEAN),
+        ),
         questions=(
-            Question(id="qa", fact_id="a", text="A?", order=1, trigger=trig("b")),
-            Question(id="qb", fact_id="b", text="B?", order=2, trigger=trig("a")),
+            Question(
+                id="qa", fact_id="a", text="A?", order=1, trigger=trig("b"), source_clause=CLAUSE
+            ),
+            Question(
+                id="qb", fact_id="b", text="B?", order=2, trigger=trig("a"), source_clause=CLAUSE
+            ),
         ),
     )
     assert ViolationCode.TRIGGER_CYCLE in codes(rs)
     self_ref = RuleSet(
-        facts=(Fact(id="a", type=FactType.BOOLEAN),),
-        questions=(Question(id="qa", fact_id="a", text="A?", order=1, trigger=trig("a")),),
+        facts=(Fact(id="a", name="A", type=FactType.BOOLEAN),),
+        questions=(
+            Question(
+                id="qa", fact_id="a", text="A?", order=1, trigger=trig("a"), source_clause=CLAUSE
+            ),
+        ),
     )
     assert ViolationCode.TRIGGER_CYCLE in codes(self_ref)
 
@@ -254,8 +284,148 @@ def test_hash_changes_with_any_field() -> None:
 
 def test_fact_type_specific_fields() -> None:
     with pytest.raises(ValidationError):
-        Fact(id="a", type=FactType.TEXT, valid_range=iv("0", "1", True, True))
+        Fact(id="a", name="A", type=FactType.TEXT, valid_range=iv("0", "1", True, True))
     with pytest.raises(ValidationError):
-        Fact(id="a", type=FactType.CHOICE)
+        Fact(id="a", name="A", type=FactType.CHOICE)
     with pytest.raises(ValidationError):
-        Fact(id="a", type=FactType.BOOLEAN, options=("x",))
+        Fact(id="a", name="A", type=FactType.BOOLEAN, options=("x",))
+
+
+def test_number_fact_needs_valid_range_and_name_limit() -> None:
+    with pytest.raises(ValidationError):
+        Fact(id="a", name="A", type=FactType.NUMBER)
+    with pytest.raises(ValidationError):
+        Fact(id="a", name="x" * 101, type=FactType.BOOLEAN)
+
+
+def test_question_text_limit_and_priority_default() -> None:
+    with pytest.raises(ValidationError):
+        Question(id="q", fact_id="volts", text="x" * 301, order=1, source_clause=CLAUSE)
+    cond = InRange(fact_id="volts", interval=iv("1", "2", True, True))
+    assert Rule(id="r", condition=cond, outcome=Outcome.REJECT, source_clause=CLAUSE).priority == 0
+
+
+def with_rule(condition: object, extra_facts: tuple[Fact, ...] = ()) -> RuleSet:
+    base = valid_set()
+    bad = Rule(id="bad", condition=condition, outcome=Outcome.REJECT, source_clause=CLAUSE)  # type: ignore[arg-type]
+    return base.model_copy(update={"rules": (bad,), "facts": (*base.facts, *extra_facts)})
+
+
+def test_text_and_file_facts_cannot_appear_in_conditions() -> None:
+    note = Fact(id="note", name="Note", type=FactType.TEXT)
+    cond = Comparison(fact_id="note", op="eq", value=TextValue(value="x"))
+    assert ViolationCode.UNTRUSTED_FACT_IN_CONDITION in codes(with_rule(cond, (note,)))
+    photo = Comparison(fact_id="photo", op="eq", value=BooleanValue(value=True))
+    assert ViolationCode.UNTRUSTED_FACT_IN_CONDITION in codes(with_rule(photo))
+    trigger_on_text = valid_set().model_copy(
+        update={
+            "facts": (*valid_set().facts, note),
+            "questions": (
+                Question(
+                    id="q9", fact_id="kind", text="?", order=9, source_clause=CLAUSE, trigger=cond
+                ),
+            ),
+        }
+    )
+    assert ViolationCode.UNTRUSTED_FACT_IN_CONDITION in codes(trigger_on_text)
+
+
+def test_term_type_mismatches() -> None:
+    wrong = [
+        InRange(fact_id="swollen", interval=iv("0", "1", True, True)),
+        Comparison(fact_id="swollen", op="lt", value=BooleanValue(value=True)),
+        Comparison(fact_id="volts", op="eq", value=BooleanValue(value=True)),
+        Comparison(fact_id="kind", op="eq", value=TextValue(value="a")),
+        OneOf(fact_id="tags", options=("x",)),
+        Includes(fact_id="kind", options=("a",)),
+    ]
+    for cond in wrong:
+        assert ViolationCode.TERM_TYPE_MISMATCH in codes(with_rule(cond)), cond
+
+
+def test_choice_terms_and_unknown_options() -> None:
+    validate_rule_set(with_rule(OneOf(fact_id="kind", options=("a", "b"))))
+    validate_rule_set(with_rule(Includes(fact_id="tags", options=("x",))))
+    assert ViolationCode.UNKNOWN_OPTION in codes(with_rule(OneOf(fact_id="kind", options=("zz",))))
+
+
+def test_duplicate_fact_name_is_case_insensitive() -> None:
+    base = valid_set()
+    dup = Fact(id="other", name="VOLTS", type=FactType.BOOLEAN)
+    assert ViolationCode.DUPLICATE_NAME in codes(
+        base.model_copy(update={"facts": (*base.facts, dup)})
+    )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("100", "100"),
+        ("1E+2", "100"),
+        ("0.50", "0.5"),
+        ("-0.0", "0"),
+        ("10.10", "10.1"),
+        ("1", "1"),
+    ],
+)
+def test_canonical_decimal(raw: str, expected: str) -> None:
+    assert canonical_decimal(Decimal(raw)) == expected
+
+
+@pytest.mark.parametrize(
+    "bad", ["1_000", "١٢٣", "1e999", "1" * 60, "0." + "1" * 60, " ", "1e", "0x10"]
+)
+def test_number_text_is_strict(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        NumberValue(value=bad)  # type: ignore[arg-type]
+
+
+def test_hash_changes_with_bounds_and_closedness() -> None:
+    def hashed(lo: str, lc: bool) -> str:
+        cond = InRange(fact_id="volts", interval=iv(lo, "14", lc, True))
+        return content_hash(rule().model_copy(update={"condition": cond}))
+
+    assert hashed("12", True) != hashed("13", True)
+    assert hashed("12", True) != hashed("12", False)
+
+
+def test_date_values_hash_and_compare() -> None:
+    rs = valid_set()
+    cond = Comparison(fact_id="bought", op="lt", value=DateValue(value=date(2026, 5, 1)))
+    validate_rule_set(with_rule(cond))
+    assert content_hash(rs.rules[1]) == content_hash(rs.rules[1])
+    assert canonical_bytes(rs.rules[1]) != b""
+
+
+def test_empty_operands_and_options_rejected() -> None:
+    with pytest.raises(ValidationError):
+        And(operands=())
+    with pytest.raises(ValidationError):
+        OneOf(fact_id="kind", options=())
+    with pytest.raises(ValidationError):
+        Fact(id="a", name="A", type=FactType.CHOICE, options=("",))
+
+
+def test_three_node_cycle_and_multiple_passes_collected() -> None:
+    def trig(fact: str) -> Comparison:
+        return Comparison(fact_id=fact, op="eq", value=BooleanValue(value=True))
+
+    facts = tuple(Fact(id=i, name=i.upper(), type=FactType.BOOLEAN) for i in "abc")
+    qs = tuple(
+        Question(id=f"q{a}", fact_id=a, text="?", order=n, trigger=trig(b), source_clause=CLAUSE)
+        for n, (a, b) in enumerate([("a", "b"), ("b", "c"), ("c", "a")])
+    )
+    rs = RuleSet(facts=facts, questions=qs, rules=(rule("r", "ghost"),))
+    assert {ViolationCode.TRIGGER_CYCLE, ViolationCode.RULE_UNKNOWN_FACT} <= codes(rs)
+
+
+def test_duplicate_ids_stop_later_passes() -> None:
+    base = valid_set()
+    dup = base.model_copy(update={"facts": (*base.facts, base.facts[0])})
+    assert codes(dup) == {ViolationCode.DUPLICATE_ID}
+
+
+def test_version_matches_package_metadata() -> None:
+    from importlib.metadata import version
+
+    assert version("engine") == ENGINE_VERSION

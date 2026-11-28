@@ -22,6 +22,7 @@ class FactType(StrEnum):
     TEXT = "text"
     CHOICE = "choice"
     MULTI_CHOICE = "multi_choice"
+    FILE = "file"
 
 
 class Outcome(StrEnum):
@@ -33,13 +34,16 @@ class Outcome(StrEnum):
 
 class Fact(_Model):
     id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=100)
     type: FactType
     unit: str | None = None
     valid_range: Interval | None = None
-    options: tuple[str, ...] = ()
+    options: tuple[Annotated[str, Field(min_length=1)], ...] = ()
 
     @model_validator(mode="after")
     def _type_specific(self) -> Self:
+        if self.type is FactType.NUMBER and self.valid_range is None:
+            raise ValueError("number facts need a valid range")
         if self.valid_range is not None and self.type is not FactType.NUMBER:
             raise ValueError("only number facts have a valid range")
         has_options = self.type in (FactType.CHOICE, FactType.MULTI_CHOICE)
@@ -85,15 +89,31 @@ Value = Annotated[
 
 class Comparison(_Model):
     kind: Literal["cmp"] = "cmp"
-    fact_id: str
+    fact_id: str = Field(min_length=1)
     op: Literal["eq", "ne", "lt", "le", "gt", "ge"]
     value: Value
 
 
 class InRange(_Model):
     kind: Literal["range"] = "range"
-    fact_id: str
+    fact_id: str = Field(min_length=1)
     interval: Interval
+
+
+class OneOf(_Model):
+    """A single-choice fact's answer is one of these options."""
+
+    kind: Literal["one_of"] = "one_of"
+    fact_id: str = Field(min_length=1)
+    options: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+
+
+class Includes(_Model):
+    """A multi-choice fact's answer includes at least one of these options."""
+
+    kind: Literal["includes"] = "includes"
+    fact_id: str = Field(min_length=1)
+    options: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
 
 
 class And(_Model):
@@ -112,7 +132,7 @@ class Not(_Model):
 
 
 Condition = Annotated[
-    Comparison | InRange | And | Or | Not,
+    Comparison | InRange | OneOf | Includes | And | Or | Not,
     Field(discriminator="kind"),
 ]
 
@@ -134,17 +154,18 @@ class SourceClause(_Model):
 
 class Question(_Model):
     id: str = Field(min_length=1)
-    fact_id: str
-    text: str = Field(min_length=1)
+    fact_id: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=300)
     order: int
     trigger: Condition | None = None
+    source_clause: SourceClause
 
 
 class Rule(_Model):
     id: str = Field(min_length=1)
     condition: Condition
     outcome: Outcome
-    priority: int
+    priority: int = 0
     source_clause: SourceClause
 
 

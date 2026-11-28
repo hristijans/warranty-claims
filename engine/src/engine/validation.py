@@ -1,9 +1,22 @@
 """Structural validation of a Rule Set with typed, object-naming errors."""
 
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
-from engine.schema import And, Comparison, Condition, InRange, Not, Or, RuleSet
+from engine.schema import (
+    And,
+    Comparison,
+    Condition,
+    Fact,
+    FactType,
+    Includes,
+    InRange,
+    Not,
+    OneOf,
+    Or,
+    RuleSet,
+)
 from engine.version import RULESET_SCHEMA_VERSION
 
 
@@ -15,6 +28,10 @@ class ViolationCode(StrEnum):
     TRIGGER_UNKNOWN_FACT = "trigger_unknown_fact"
     RULE_UNKNOWN_FACT = "rule_unknown_fact"
     TRIGGER_CYCLE = "trigger_cycle"
+    DUPLICATE_NAME = "duplicate_name"
+    TERM_TYPE_MISMATCH = "term_type_mismatch"
+    UNKNOWN_OPTION = "unknown_option"
+    UNTRUSTED_FACT_IN_CONDITION = "untrusted_fact_in_condition"
     UNSUPPORTED_SCHEMA_VERSION = "unsupported_schema_version"
 
 
@@ -34,7 +51,7 @@ class RuleSetInvalid(Exception):
 
 def condition_fact_ids(condition: Condition) -> set[str]:
     match condition:
-        case Comparison() | InRange():
+        case Comparison() | InRange() | OneOf() | Includes():
             return {condition.fact_id}
         case And() | Or():
             found: set[str] = set()
@@ -71,6 +88,26 @@ def validate_rule_set(rule_set: RuleSet) -> None:
                     Violation(ViolationCode.DUPLICATE_ID, kind, object_id, "id is used twice")
                 )
             seen.add(object_id)
+
+    if any(v.code is ViolationCode.DUPLICATE_ID for v in violations):
+        # Later passes key by id; running them on merged data would mislead.
+        raise RuleSetInvalid(violations)
+
+    names: set[str] = set()
+    for f in rule_set.facts:
+        key = unicodedata.normalize("NFKC", f.name).strip().casefold()
+        if key in names:
+            violations.append(
+                Violation(ViolationCode.DUPLICATE_NAME, "fact", f.id, "name is used twice")
+            )
+        names.add(key)
+
+    facts = {f.id: f for f in rule_set.facts}
+    for q in rule_set.questions:
+        if q.trigger is not None:
+            violations.extend(_check_terms(q.trigger, facts, "question", q.id))
+    for r in rule_set.rules:
+        violations.extend(_check_terms(r.condition, facts, "rule", r.id))
 
     orders: dict[int, str] = {}
     by_fact: dict[str, str] = {}
@@ -110,6 +147,57 @@ def validate_rule_set(rule_set: RuleSet) -> None:
     violations.extend(_cycles(rule_set, by_fact))
     if violations:
         raise RuleSetInvalid(violations)
+
+
+def _check_terms(
+    condition: Condition, facts: dict[str, Fact], kind: str, owner: str
+) -> list[Violation]:
+    """Type-check every term. Free text and file facts may never appear in a condition."""
+    out: list[Violation] = []
+
+    def bad(code: ViolationCode, message: str) -> None:
+        out.append(Violation(code, kind, owner, message))
+
+    def walk(node: Condition) -> None:
+        match node:
+            case And() | Or():
+                for operand in node.operands:
+                    walk(operand)
+                return
+            case Not():
+                walk(node.operand)
+                return
+        fact = facts.get(node.fact_id)
+        if fact is None:
+            return  # reported as an unknown fact elsewhere
+        if fact.type in (FactType.TEXT, FactType.FILE):
+            bad(ViolationCode.UNTRUSTED_FACT_IN_CONDITION, f"{fact.id} is {fact.type}")
+            return
+        match node:
+            case Comparison():
+                ok = {
+                    FactType.NUMBER: node.value.type == "number",
+                    FactType.DATE: node.value.type == "date",
+                    FactType.BOOLEAN: node.value.type == "boolean" and node.op in ("eq", "ne"),
+                }.get(fact.type, False)
+                if not ok:
+                    bad(ViolationCode.TERM_TYPE_MISMATCH, f"comparison on {fact.id}")
+            case InRange():
+                if fact.type is not FactType.NUMBER:
+                    bad(ViolationCode.TERM_TYPE_MISMATCH, f"range on {fact.id}")
+            case OneOf() | Includes():
+                wanted = FactType.CHOICE if isinstance(node, OneOf) else FactType.MULTI_CHOICE
+                if fact.type is not wanted:
+                    bad(ViolationCode.TERM_TYPE_MISMATCH, f"{node.kind} on {fact.id}")
+                for option in node.options:
+                    if option not in fact.options:
+                        bad(
+                            ViolationCode.UNKNOWN_OPTION,
+                            f"{option!r} is not an option of {fact.id}",
+                        )
+
+    walk(condition)
+    return out
 
 
 def _cycles(rule_set: RuleSet, by_fact: dict[str, str]) -> list[Violation]:

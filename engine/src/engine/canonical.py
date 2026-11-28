@@ -1,8 +1,14 @@
-"""Canonical serialization and content hash, stable across key order and decimal spelling."""
+"""Canonical serialization and content hash.
+
+Stable across JSON key order and decimal spelling. Collection order is significant: facts,
+questions, rules, operands and options hash in the order given, so reordering counts as an edit.
+"""
 
 import hashlib
 import json
+from datetime import date
 from decimal import Decimal
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel
@@ -28,9 +34,9 @@ def canonical_bytes(model: BaseModel) -> bytes:
 
 
 def _default(value: Any) -> Any:
-    if hasattr(value, "isoformat"):
+    if isinstance(value, date):
         return value.isoformat()
-    if hasattr(value, "value"):
+    if isinstance(value, Enum):
         return value.value
     raise TypeError(f"cannot serialize {type(value).__name__}")
 

@@ -6,7 +6,11 @@ import sys
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "engine"
-ALLOWED = set(sys.stdlib_module_names) | {"pydantic", "engine"}
+DENIED = {
+    "os", "socket", "ssl", "urllib", "http", "subprocess", "random", "uuid", "time", "sqlite3",
+    "asyncio", "threading", "multiprocessing", "secrets",
+}  # fmt: skip
+ALLOWED = (set(sys.stdlib_module_names) - DENIED) | {"pydantic", "engine"}
 
 
 def test_imports_are_stdlib_or_pydantic() -> None:
@@ -23,5 +27,7 @@ def test_imports_are_stdlib_or_pydantic() -> None:
 
 
 def test_no_clock_calls() -> None:
-    pattern = re.compile(r"datetime\.now|date\.today|time\.time|utcnow")
-    assert [p.name for p in SRC.rglob("*.py") if pattern.search(p.read_text())] == []
+    pattern = re.compile(r"\.now\(|today\(|time\.|utcnow|monotonic|perf_counter|uuid")
+    assert [
+        p.name for p in SRC.rglob("*.py") if pattern.search(p.read_text(encoding="utf-8"))
+    ] == []
