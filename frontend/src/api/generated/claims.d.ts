@@ -241,6 +241,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claim Policy
+         * @description Guidance Text and clauses of the pinned version only. No Rule, Question, Fact or flag.
+         */
+        get: operations["claims_policy_api_claim_policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -614,6 +634,37 @@ export interface components {
             value: boolean | string | string[];
             /** Expected Answer Seq */
             expected_answer_seq: number;
+        };
+        /** ClauseOut */
+        ClauseOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Page */
+            page: number;
+            /** Text */
+            text: string;
+        };
+        /** PolicyContent */
+        PolicyContent: {
+            /** Claim Id */
+            claim_id: string;
+            /** Brand */
+            brand: string;
+            /** Guidance */
+            guidance: components["schemas"]["ClauseOut"][];
+            /** Clauses */
+            clauses: components["schemas"]["ClauseOut"][];
+        };
+        /** PolicyEnvelope */
+        PolicyEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["PolicyContent"];
         };
     };
     responses: never;
@@ -1202,6 +1253,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_policy_api_claim_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyEnvelope"];
                 };
             };
         };

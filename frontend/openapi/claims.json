@@ -906,6 +906,36 @@
           "required": true
         }
       }
+    },
+    "/api/claims/{claim_id}/policy": {
+      "get": {
+        "operationId": "claims_policy_api_claim_policy",
+        "summary": "Claim Policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Guidance Text and clauses of the pinned version only. No Rule, Question, Fact or flag."
+      }
     }
   },
   "components": {
@@ -1894,6 +1924,86 @@
           "expected_answer_seq"
         ],
         "title": "EditIn",
+        "type": "object"
+      },
+      "ClauseOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "page",
+          "text"
+        ],
+        "title": "ClauseOut",
+        "type": "object"
+      },
+      "PolicyContent": {
+        "properties": {
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "guidance": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseOut"
+            },
+            "title": "Guidance",
+            "type": "array"
+          },
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseOut"
+            },
+            "title": "Clauses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "claim_id",
+          "brand",
+          "guidance",
+          "clauses"
+        ],
+        "title": "PolicyContent",
+        "type": "object"
+      },
+      "PolicyEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PolicyContent"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "PolicyEnvelope",
         "type": "object"
       }
     }

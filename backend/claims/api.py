@@ -387,3 +387,7 @@ api.add_router("", inspection_router)
 from .answer_api import router as answer_router  # noqa: E402
 
 api.add_router("", answer_router)
+
+from .policy_api import router as policy_router  # noqa: E402
+
+api.add_router("", policy_router)
