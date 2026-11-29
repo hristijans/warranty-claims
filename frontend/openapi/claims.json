@@ -812,6 +812,100 @@
           "required": true
         }
       }
+    },
+    "/api/inspections/{inspection_id}/answers/{answer_id}": {
+      "put": {
+        "operationId": "claims_answer_api_edit_answer",
+        "summary": "Edit Answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "schema": {
+              "title": "Inspection Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "answer_id",
+            "schema": {
+              "title": "Answer Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -1739,6 +1833,31 @@
           "expected_answer_seq"
         ],
         "title": "AnswerIn",
+        "type": "object"
+      },
+      "EditIn": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "expected_answer_seq": {
+            "title": "Expected Answer Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "expected_answer_seq"
+        ],
+        "title": "EditIn",
         "type": "object"
       }
     }

@@ -135,4 +135,110 @@ describe('QuestionsPanel', () => {
     expect(wrapper.text()).toContain('Could not load')
     expect(wrapper.findAll('button').some((b) => b.text() === 'Retry')).toBe(true)
   })
+
+  describe('editing an earlier answer', () => {
+    const rowOf = (id: string, qid: string, text: string, type: string, value: boolean | string, unit: string | null = null) =>
+      ({ answer_id: id, question_id: qid, text, type, value, unit })
+    const answered = [rowOf('5', 'q1', 'Is the case swollen?', 'boolean', false), rowOf('6', 'q2', 'Resting voltage?', 'number', '12.5', 'V')]
+    const done = (over: object = {}) => state({ answer_seq: 2, done: true, current: null, answered, ...over })
+    const editLink = (w: VueWrapper, n: number) => w.findAll('button.link')[n]!
+    const button = (w: VueWrapper, label: string) => w.findAll('button').find((b) => b.text() === label)!
+
+    it('turns one row into the same input with Save and Cancel, and Cancel restores it', async () => {
+      const { wrapper } = await open({ 'GET /api/inspections/1/state': () => json(200, { ok: true, result: done() }) })
+      expect(wrapper.findAll('button.link')).toHaveLength(2)
+      await editLink(wrapper, 1).trigger('click')
+      expect(wrapper.findAll('button.link')).toHaveLength(0) // only one row at a time
+      expect((wrapper.get('.edit input').element as HTMLInputElement).value).toBe('12.5')
+      expect(wrapper.get('.edit .unit').text()).toBe('V')
+      await wrapper.get('.edit input').setValue('99')
+      await button(wrapper, 'Cancel').trigger('click')
+      expect(wrapper.find('.edit').exists()).toBe(false)
+      expect(wrapper.findAll('.question-row')[1]!.text()).toContain('12.5 V')
+    })
+
+    it('saves a changed value with the sequence, shows the new rows and the new state', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': () => json(200, { ok: true, result: done() }),
+        'PUT /api/inspections/1/answers/6': () =>
+          json(200, { ok: true, result: done({ answer_seq: 3, answered: [answered[0], rowOf('7', 'q2', 'Resting voltage?', 'number', '11.0', 'V')] }) }),
+      })
+      await editLink(wrapper, 1).trigger('click')
+      await wrapper.get('.edit input').setValue('11.0')
+      await button(wrapper, 'Save').trigger('click')
+      await flushPromises()
+      const put = calls.find((c) => c.method === 'PUT')!
+      expect(await put.clone().json()).toEqual({ value: '11.0', expected_answer_seq: 2 })
+      expect(put.headers.get('Idempotency-Key')).toBeTruthy()
+      expect(wrapper.find('.edit').exists()).toBe(false)
+      expect(wrapper.findAll('.question-row')[1]!.text()).toContain('11.0 V')
+    })
+
+    it('sends nothing for an unchanged value', async () => {
+      const { wrapper, calls } = await open({ 'GET /api/inspections/1/state': () => json(200, { ok: true, result: done() }) })
+      await editLink(wrapper, 1).trigger('click')
+      await button(wrapper, 'Save').trigger('click')
+      await flushPromises()
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+      expect(wrapper.find('.edit').exists()).toBe(false)
+    })
+
+    it('keeps edit mode and the typed text on a refused value', async () => {
+      const message = 'Enter a value between 10.0 and 16.0 V.'
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': () => json(200, { ok: true, result: done() }),
+        'PUT /api/inspections/1/answers/6': fail(422, 'Validation', message, [{ field: 'value', message }]),
+      })
+      await editLink(wrapper, 1).trigger('click')
+      await wrapper.get('.edit input').setValue('99')
+      await button(wrapper, 'Save').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.edit [role=alert]').text()).toBe(message)
+      expect((wrapper.get('.edit input').element as HTMLInputElement).value).toBe('99')
+    })
+
+    it('shows Saving... while the edit is in flight', async () => {
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': () => json(200, { ok: true, result: done() }),
+        'PUT /api/inspections/1/answers/5': async () => {
+          await gate
+          return json(200, { ok: true, result: done() })
+        },
+      })
+      await editLink(wrapper, 0).trigger('click')
+      await wrapper.findAll('.edit [role=radio]')[0]!.trigger('click')
+      await button(wrapper, 'Save').trigger('click')
+      expect(wrapper.get('.edit').text()).toContain('Saving...')
+      expect(button(wrapper, 'Save').attributes('disabled')).toBeDefined()
+      await button(wrapper, 'Save').trigger('click')
+      release()
+      await flushPromises()
+      expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+    })
+
+    it('shows no Edit link when the claim is closed', async () => {
+      const { wrapper } = await open({ 'GET /api/inspections/1/state': () => json(200, { ok: true, result: done({ editable: false }) }) })
+      expect(wrapper.findAll('button.link')).toHaveLength(0)
+    })
+
+    it('reloads when the edit is stale', async () => {
+      let loads = 0
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': () => {
+          loads += 1
+          return json(200, { ok: true, result: done() })
+        },
+        'PUT /api/inspections/1/answers/6': fail(409, 'StaleClaimState', 'The inspection changed. Reload the question.'),
+      })
+      await editLink(wrapper, 1).trigger('click')
+      await wrapper.get('.edit input').setValue('11')
+      await button(wrapper, 'Save').trigger('click')
+      await flushPromises()
+      expect(loads).toBe(2)
+      expect(wrapper.find('.edit').exists()).toBe(false)
+      expect(wrapper.text()).toContain('The inspection changed.')
+    })
+  })
 })

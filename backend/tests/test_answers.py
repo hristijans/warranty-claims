@@ -245,3 +245,104 @@ def test_the_attempts_list_counts_current_answers(ctx: Ctx, customer: Customer) 
     claim = Claim.objects.get().pk
     items = tech.get(f"/api/claims/{claim}/inspections").json()["result"]["items"]
     assert items[0]["answered"] == 1
+
+
+def _edit(
+    client: Client, inspection: str, answer: Any, value: Any, seq: int, key: str = "e"
+) -> Any:
+    return client.put(
+        f"/api/inspections/{inspection}/answers/{answer}",
+        {"value": value, "expected_answer_seq": seq},
+        content_type="application/json",
+        headers={"Idempotency-Key": key},
+    )
+
+
+def _walk(tech: Client, ins: str) -> dict[str, str]:
+    """Answer No then 12.5 V; returns the answer ids by question."""
+    _answer(tech, ins, "q1", False, 0, "a")
+    _answer(tech, ins, "q2", "12.5", 1, "b")
+    return {a["question_id"]: a["answer_id"] for a in _state(tech, ins)["answered"]}
+
+
+def test_editing_a_number_replaces_the_answer_and_the_recommendation(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    response = _edit(tech, ins, ids["q2"], "11.0", 2)
+    assert response.status_code == 200, response.content
+    state = response.json()["result"]
+    assert state["answer_seq"] == 3 and state["done"] is True
+    assert [a["value"] for a in state["answered"]] == [False, "11.0"]
+    old = Answer.objects.get(pk=ids["q2"])
+    assert old.superseded_at is not None and old.value == "12.5"  # kept, never overwritten
+    current = Evaluation.objects.get(superseded_at__isnull=True)
+    assert (current.answer_seq, current.outcome) == (3, "repair")
+    entry = AuditEntry.objects.get(command="answer.edit")
+    assert entry.before["answer_id"] == ids["q2"] and entry.after["answer_id"] != ids["q2"]
+    assert entry.after["fact_id"] == "volts" and "11.0" not in f"{entry.before}{entry.after}"
+
+
+def test_an_edit_that_drops_a_question_removes_its_answer_and_asks_again_later(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    dropped = _edit(tech, ins, ids["q1"], True, 2).json()["result"]
+    assert [a["question_id"] for a in dropped["answered"]] == ["q1"] and dropped["done"] is True
+    assert Answer.objects.get(pk=ids["q2"]).superseded_at is not None
+    assert Evaluation.objects.get(superseded_at__isnull=True).outcome == "replace"
+    back = _edit(
+        tech, ins, _state(tech, ins)["answered"][0]["answer_id"], False, dropped["answer_seq"], "f"
+    )
+    state = back.json()["result"]
+    assert (
+        state["current"]["id"] == "q2" and state["done"] is False
+    )  # asked again, nothing remembered
+    assert [a["question_id"] for a in state["answered"]] == ["q1"]
+
+
+def test_an_identical_value_saves_nothing(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    same = _edit(tech, ins, ids["q2"], "12.5", 2)
+    assert same.status_code == 200 and same.json()["result"]["answer_seq"] == 2
+    assert Answer.objects.count() == 2
+    assert AuditEntry.objects.filter(command="answer.edit").count() == 0
+
+
+def test_an_invalid_edit_is_refused_and_nothing_changes(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    response = _edit(tech, ins, ids["q2"], "99", 2)
+    assert response.status_code == 422
+    assert (
+        response.json()["error"]["details"][0]["message"]
+        == "Enter a value between 10.0 and 16.0 V."
+    )
+    assert Answer.objects.filter(superseded_at__isnull=True).count() == 2
+    assert Inspection.objects.get().answer_seq == 2
+
+
+def test_edit_guards_stale_closed_and_old_answers(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    assert _edit(tech, ins, ids["q2"], "11", 1).json()["error"]["code"] == "StaleClaimState"
+    assert _edit(tech, ins, "999999", "11", 2).json()["error"]["code"] == "NotAskable"
+    Claim.objects.update(status="awaiting_admin_decision")
+    assert _edit(tech, ins, ids["q2"], "11", 2, "z").json()["error"]["code"] == "InspectionClosed"
+    assert Answer.objects.filter(superseded_at__isnull=True).count() == 2
+
+
+def test_edit_replay_and_other_principals(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    ids = _walk(tech, ins)
+    first = _edit(tech, ins, ids["q2"], "11", 2, "same")
+    second = _edit(tech, ins, ids["q2"], "11", 2, "same")
+    assert first.json() == second.json() and Answer.objects.count() == 3
+    assert AuditEntry.objects.filter(command="answer.edit").count() == 1
+    for client in (_tech("t2"), ctx.client):
+        assert _edit(client, ins, ids["q2"], "13", 3, "x").status_code == 403
+    assert _edit(Client(), ins, ids["q2"], "13", 3).status_code == 401
+    assert Answer.objects.count() == 3

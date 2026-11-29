@@ -20,11 +20,17 @@ from .models import Answer, Inspection, Proposal, ProposalSource
 
 router = Router()
 ANSWER_SUBMIT = register_command("answer.submit")
+ANSWER_EDIT = register_command("answer.edit")
 _technician = require_role(ROLE_TECHNICIAN)
 
 
 class AnswerIn(Schema):
     question_id: str
+    value: bool | str
+    expected_answer_seq: int
+
+
+class EditIn(Schema):
     value: bool | str
     expected_answer_seq: int
 
@@ -203,3 +209,98 @@ def submit_answer(
 
     body: dict[str, Any] = {"inspection_id": inspection_id, **payload.model_dump()}
     return run_command(request, ANSWER_SUBMIT, body, idempotency_key, handle)
+
+
+@router.put(
+    "/inspections/{inspection_id}/answers/{answer_id}",
+    response={200: StateEnvelope, 403: ErrorEnvelope, 409: ErrorEnvelope, 422: ErrorEnvelope},
+    auth=_technician,
+)
+def edit_answer(
+    request: HttpRequest,
+    inspection_id: str,
+    answer_id: str,
+    payload: EditIn,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> StateOut:
+        pk = _pk(inspection_id)
+        inspection = (
+            Inspection.objects.select_for_update(of=("self",))
+            .select_related("claim__policy_version")
+            .filter(pk=pk)
+            .first()
+            if pk
+            else None
+        )
+        if inspection is None or inspection.claim.deleted_at is not None:
+            raise CommandError(ErrorCode.INSPECTION_DELETED, "This inspection no longer exists.")
+        claim = inspection.claim
+        if claim.owner_id != request.auth.pk:
+            raise CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "Role not permitted")
+        if inspection.deleted_at is not None:
+            raise CommandError(ErrorCode.INSPECTION_DELETED, "This inspection no longer exists.")
+        if claim.status not in _STARTABLE:
+            raise CommandError(ErrorCode.INSPECTION_CLOSED, "This inspection is closed.")
+        if payload.expected_answer_seq != inspection.answer_seq:
+            raise CommandError(
+                ErrorCode.STALE_CLAIM_STATE, "The inspection changed. Reload the question."
+            )
+        answers = answering.current_answers(inspection)
+        old = next((a for a in answers if str(a.pk) == answer_id), None)
+        if old is None:
+            raise CommandError(ErrorCode.NOT_ASKABLE, "That answer is no longer current.")
+        rule_set = answering.rule_set_of(claim)
+        fact = next((f for f in rule_set.facts if f.id == old.fact_id), None)
+        if fact is None:
+            raise CommandError(ErrorCode.NOT_ASKABLE, "That answer is no longer current.")
+        value = answering.clean_value(fact, payload.value)
+        if value == old.value:
+            return _state(inspection)  # nothing changed: no new answer, no sequence bump
+
+        now = timezone.now()
+        old.superseded_at = now
+        old.save(update_fields=["superseded_at"])
+        proposal = Proposal.objects.create(
+            inspection=inspection,
+            question_id=old.question_id,
+            fact_id=old.fact_id,
+            value=value,
+            source=ProposalSource.FORM,
+            confirmed_at=now,
+        )
+        inspection.answer_seq += 1
+        inspection.save(update_fields=["answer_seq"])
+        new = Answer.objects.create(
+            inspection=inspection,
+            proposal=proposal,
+            question_id=old.question_id,
+            fact_id=old.fact_id,
+            value=value,
+            seq=inspection.answer_seq,
+        )
+        kept, dropped = answering.prune(rule_set, [new if a.pk == old.pk else a for a in answers])
+        for gone in dropped:
+            gone.superseded_at = now
+            gone.save(update_fields=["superseded_at"])
+        after = answering.decide(claim, rule_set, kept)
+        answering.persist_evaluation(inspection, claim, after, inspection.answer_seq)
+        ctx.audit(
+            target_type="inspection",
+            target_id=str(inspection.pk),
+            before={"answer_seq": inspection.answer_seq - 1, "answer_id": str(old.pk)},
+            after={
+                "answer_seq": inspection.answer_seq,
+                "answer_id": str(new.pk),
+                "fact_id": fact.id,
+                "dropped": sorted(str(a.pk) for a in dropped),
+            },
+        )
+        return _state(inspection)
+
+    body: dict[str, Any] = {
+        "inspection_id": inspection_id,
+        "answer_id": answer_id,
+        **payload.model_dump(),
+    }
+    return run_command(request, ANSWER_EDIT, body, idempotency_key, handle)

@@ -18,6 +18,7 @@ from engine import (
     Recommendation,
     RuleSet,
     evaluate,
+    evaluate_condition,
 )
 
 from .models import Answer, Claim, Evaluation, Inspection
@@ -130,3 +131,28 @@ def persist_evaluation(
 
 def question_of(rule_set: RuleSet, question_id: str) -> Question | None:
     return next((q for q in rule_set.questions if q.id == question_id), None)
+
+
+def prune(rule_set: RuleSet, answers: list[Answer]) -> tuple[list[Answer], list[Answer]]:
+    """Split answers into those that still apply and those whose question no longer does.
+
+    A question applies when it has no trigger or its trigger is True over the other answers, so
+    changing one answer can drop the answers that were only asked because of it (and theirs).
+    """
+    facts = {f.id: f for f in rule_set.facts}
+    kept = list(answers)
+    dropped: list[Answer] = []
+    changed = True
+    while changed:
+        changed = False
+        values = engine_answers(rule_set, kept)
+        for answer in kept:
+            question = question_of(rule_set, answer.question_id)
+            if question is None or question.trigger is None:
+                continue
+            if evaluate_condition(question.trigger, values, facts) is not True:
+                kept.remove(answer)
+                dropped.append(answer)
+                changed = True
+                break
+    return kept, dropped

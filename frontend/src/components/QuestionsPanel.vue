@@ -1,45 +1,54 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import {
+  editAnswer,
   fieldMessage,
   inspectionState,
   newIdempotencyKey,
   submitAnswer,
+  type AnsweredRow,
   type InspectionState,
 } from '@/api/claims'
 
+import AnswerInput from './AnswerInput.vue'
 import Banner from './Banner.vue'
-import OptionChips from './OptionChips.vue'
 
 const props = defineProps<{ inspectionId: string }>()
 const emit = defineEmits<{ answered: [count: number] }>()
 
 const state = ref<InspectionState>()
 const loadError = ref<string>()
-const choice = ref<string[]>([])
-const text = ref('')
+const draft = ref('')
 const fieldError = ref<string>()
 const failure = ref<string>()
 const busy = ref(false)
 let key = newIdempotencyKey()
 
+// One row at a time can be edited; it has its own draft so the active card is untouched.
+const editing = ref<string>()
+const editDraft = ref('')
+const editError = ref<string>()
+const editFailure = ref<string>()
+const saving = ref(false)
+let editKey = newIdempotencyKey()
+
+function apply(next: InspectionState) {
+  state.value = next
+  emit('answered', next.answered.length)
+}
 async function load() {
   loadError.value = undefined
   const res = await inspectionState(props.inspectionId)
-  if (res.ok) {
-    state.value = res.result
-    emit('answered', res.result.answered.length)
-  } else loadError.value = res.error.message
+  if (res.ok) apply(res.result)
+  else loadError.value = res.error.message
 }
 onMounted(load)
-watch(() => props.inspectionId, () => { state.value = undefined; reset(); load() })
+watch(() => props.inspectionId, () => { state.value = undefined; reset(); cancel(); load() })
 
 function reset() {
-  choice.value = []
-  text.value = ''
+  draft.value = ''
   fieldError.value = undefined
   failure.value = undefined
   key = newIdempotencyKey()
@@ -47,9 +56,15 @@ function reset() {
 
 const current = computed(() => state.value?.current ?? null)
 const supported = computed(() => current.value?.type === 'boolean' || current.value?.type === 'number')
-const ready = computed(() =>
-  current.value?.type === 'boolean' ? choice.value.length === 1 : text.value.trim().length > 0,
-)
+const ready = computed(() => draft.value.trim().length > 0)
+
+/** Stale or not-askable means someone moved the inspection on: show where it really is. */
+async function resync(set: (m: string) => void) {
+  reset()
+  cancel()
+  await load()
+  set('The inspection changed. Check the question and answer again.')
+}
 
 async function next() {
   const q = current.value
@@ -58,23 +73,16 @@ async function next() {
   busy.value = true
   fieldError.value = undefined
   failure.value = undefined
-  const value = q.type === 'boolean' ? choice.value[0] === 'Yes' : text.value
+  const value = q.type === 'boolean' ? draft.value === 'Yes' : draft.value
   const res = await submitAnswer(props.inspectionId, { question_id: q.id, value, expected_answer_seq: s.answer_seq }, key)
   busy.value = false
   if (res.ok) {
-    state.value = res.result
-    emit('answered', res.result.answered.length)
+    apply(res.result)
     reset()
     return
   }
   const code = res.error.code as string
-  if (code === 'StaleClaimState' || code === 'NotAskable') {
-    // Someone else moved the inspection on: show the current question instead.
-    reset()
-    await load()
-    failure.value = 'The inspection changed. Check the question and answer again.'
-    return
-  }
+  if (code === 'StaleClaimState' || code === 'NotAskable') return resync((m) => (failure.value = m))
   const inline = res.error.code === 'Validation' ? fieldMessage(res.error, 'value') : undefined
   if (inline) {
     fieldError.value = inline
@@ -85,8 +93,48 @@ async function next() {
   if (res.error.code !== 'Transient') key = newIdempotencyKey()
 }
 
+const shown = (value: boolean | string) => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value)
 const display = (value: boolean | string, unit: string | null | undefined) =>
-  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : unit ? `${value} ${unit}` : value
+  typeof value === 'boolean' ? shown(value) : unit ? `${value} ${unit}` : value
+
+function edit(row: AnsweredRow) {
+  editing.value = row.answer_id
+  editDraft.value = shown(row.value)
+  editError.value = undefined
+  editFailure.value = undefined
+  editKey = newIdempotencyKey()
+}
+function cancel() {
+  editing.value = undefined
+  editError.value = undefined
+  editFailure.value = undefined
+}
+async function save(row: AnsweredRow) {
+  const s = state.value
+  if (!s || saving.value) return
+  if (editDraft.value.trim() === shown(row.value)) return cancel() // unchanged: nothing to save
+  saving.value = true
+  editError.value = undefined
+  editFailure.value = undefined
+  const value = row.type === 'boolean' ? editDraft.value === 'Yes' : editDraft.value
+  const res = await editAnswer(props.inspectionId, row.answer_id, { value, expected_answer_seq: s.answer_seq }, editKey)
+  saving.value = false
+  if (res.ok) {
+    apply(res.result)
+    cancel()
+    return
+  }
+  const code = res.error.code as string
+  if (code === 'StaleClaimState' || code === 'NotAskable') return resync((m) => (failure.value = m))
+  const inline = res.error.code === 'Validation' ? fieldMessage(res.error, 'value') : undefined
+  if (inline) {
+    editError.value = inline
+    editKey = newIdempotencyKey()
+    return
+  }
+  editFailure.value = res.error.message
+  if (res.error.code !== 'Transient') editKey = newIdempotencyKey()
+}
 </script>
 
 <template>
@@ -113,33 +161,47 @@ const display = (value: boolean | string, unit: string | null | undefined) =>
       <div class="main">
         <Banner v-if="failure" variant="warning" :message="failure" />
         <div v-for="a in state.answered" :key="a.answer_id" class="question-row">
-          <span class="q">{{ a.text }}</span>
-          <strong :class="['a', { mono: a.type === 'number' }]">{{ display(a.value, a.unit) }}</strong>
+          <template v-if="editing === a.answer_id">
+            <div class="edit">
+              <span class="q">{{ a.text }}</span>
+              <AnswerInput
+                v-model="editDraft"
+                :type="a.type"
+                :unit="a.unit"
+                :error="editError"
+                :disabled="saving"
+                :label="`Edit answer: ${a.text}`"
+                @enter="save(a)"
+              />
+              <Banner v-if="editFailure" variant="danger" :message="editFailure" />
+              <div class="actions">
+                <span v-if="saving" class="muted">Saving...</span>
+                <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="cancel" />
+                <Button label="Save" type="button" :disabled="saving || !editDraft.trim()" @click="save(a)" />
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <span class="q">{{ a.text }}</span>
+            <span class="right">
+              <strong :class="['a', { mono: a.type === 'number' }]">{{ display(a.value, a.unit) }}</strong>
+              <button v-if="state.editable && !editing" type="button" class="link" :aria-label="`Edit answer: ${a.text}`" @click="edit(a)">Edit</button>
+            </span>
+          </template>
         </div>
         <p v-if="state.done" class="muted done">All questions answered.</p>
         <section v-else-if="current" class="active-question-card" aria-label="Current question">
           <h2 class="question">{{ current.text }}</h2>
-          <template v-if="current.type === 'boolean'">
-            <OptionChips v-model="choice" :options="['Yes', 'No']" label="Answer" :disabled="busy" />
-          </template>
-          <template v-else-if="current.type === 'number'">
-            <div class="numeric">
-              <InputText
-                v-model="text"
-                class="mono"
-                inputmode="decimal"
-                autocomplete="off"
-                aria-label="Value"
-                :invalid="!!fieldError"
-                :disabled="busy"
-                @keydown.enter.prevent="next"
-              />
-              <span v-if="current.unit" class="unit">{{ current.unit }}</span>
-            </div>
-            <p v-if="!fieldError && current.help" class="help">{{ current.help }}</p>
-          </template>
-          <p v-else class="muted">This kind of question is answered in a later release.</p>
-          <p v-if="fieldError" class="error" role="alert">{{ fieldError }}</p>
+          <AnswerInput
+            v-model="draft"
+            :type="current.type"
+            :unit="current.unit"
+            :help="current.help"
+            :error="fieldError"
+            :disabled="busy"
+            label="Answer"
+            @enter="next"
+          />
           <div class="actions">
             <Button
               :label="busy ? 'Saving...' : 'Next question'"
@@ -214,18 +276,32 @@ const display = (value: boolean | string, unit: string | null | undefined) =>
   font-size: inherit;
   font-weight: 600;
 }
-.numeric {
+.right {
   display: flex;
+  align-items: center;
+  gap: var(--p-graphite-spacing-3);
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--p-graphite-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-graphite-spacing-2);
+  width: 100%;
+  padding: var(--p-graphite-spacing-2) 0;
+}
+.edit .actions {
   align-items: center;
   gap: var(--p-graphite-spacing-2);
 }
-.unit,
-.help,
 .muted {
   color: var(--p-graphite-muted);
-}
-.error {
-  color: var(--p-graphite-danger);
 }
 .actions {
   display: flex;

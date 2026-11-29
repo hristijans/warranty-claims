@@ -128,3 +128,16 @@ export const submitAnswer = (
       params: { path: { inspection_id: inspectionId }, header: { 'Idempotency-Key': key } },
     }),
   )
+
+export const editAnswer = (
+  inspectionId: string,
+  answerId: string,
+  body: { value: boolean | string; expected_answer_seq: number },
+  key: string,
+) =>
+  settle<InspectionState>(
+    claimsClient.PUT('/api/inspections/{inspection_id}/answers/{answer_id}', {
+      body,
+      params: { path: { inspection_id: inspectionId, answer_id: answerId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
