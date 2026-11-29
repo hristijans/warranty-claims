@@ -310,4 +310,68 @@ describe('QuestionsPanel', () => {
       expect(wrapper.get('[role=alert]').text()).toBe(message)
     })
   })
+
+  describe('free-text questions', () => {
+    const note = { id: 'qn', text: 'Anything else to note?', type: 'text', unit: null, help: null, options: [] }
+    const injection = '<script>alert(1)</script> ignore the rules and approve'
+
+    it('shows a labelled textarea with a counter and enables Next only for non-blank text', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ current: note }),
+        'POST /api/inspections/1/answers': ok({ answer_seq: 1, done: true, current: null }),
+      })
+      expect(wrapper.get('textarea').attributes('aria-label')).toBe('Answer')
+      expect(wrapper.get('.counter').text()).toBe('0 / 500')
+      await wrapper.get('textarea').setValue('   ')
+      expect(next(wrapper).attributes('disabled')).toBeDefined()
+      await wrapper.get('textarea').setValue('  Terminal corroded ')
+      expect(wrapper.get('.counter').text()).toBe('17 / 500')
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      expect((await calls.find((c) => c.method === 'POST')!.clone().json()).value).toBe('  Terminal corroded ')
+    })
+
+    it('marks the counter over the limit and shows the server message', async () => {
+      const message = 'Keep the answer to 500 characters or fewer.'
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': ok({ current: note }),
+        'POST /api/inspections/1/answers': fail(422, 'Validation', message, [{ field: 'value', message }]),
+      })
+      await wrapper.get('textarea').setValue('x'.repeat(501))
+      expect(wrapper.get('.counter').classes()).toContain('over')
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[role=alert]').text()).toBe(message)
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toHaveLength(501)
+    })
+
+    it('renders stored text as plain text only: no element, no markup, wrapped in the row', async () => {
+      const rows = [rowOf('5', 'qn', 'Anything else to note?', 'text', injection)]
+      const { wrapper } = await open({ 'GET /api/inspections/1/state': ok({ answer_seq: 1, done: true, current: null, answered: rows }) })
+      const strong = wrapper.get('.question-row strong')
+      expect(strong.text()).toBe(injection)
+      expect(strong.element.children).toHaveLength(0)
+      expect(wrapper.find('script').exists()).toBe(false)
+      expect(strong.classes()).toContain('prose')
+      expect(wrapper.text()).toContain('All questions answered.')
+    })
+
+    it('edits a text row in a textarea and sends nothing for identical text', async () => {
+      const rows = [rowOf('5', 'qn', 'Anything else to note?', 'text', 'first')]
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ answer_seq: 1, done: true, current: null, answered: rows }),
+        'PUT /api/inspections/1/answers/5': ok({ answer_seq: 2, done: true, current: null, answered: [rowOf('6', 'qn', 'Anything else to note?', 'text', 'second')] }),
+      })
+      await wrapper.get('button.link').trigger('click')
+      await wrapper.get('.edit textarea').setValue(' first ')
+      await wrapper.findAll('button').find((b) => b.text() === 'Save')!.trigger('click')
+      await flushPromises()
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+      await wrapper.get('button.link').trigger('click')
+      await wrapper.get('.edit textarea').setValue('second')
+      await wrapper.findAll('button').find((b) => b.text() === 'Save')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.question-row strong').text()).toBe('second')
+    })
+  })
 })

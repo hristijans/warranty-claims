@@ -23,7 +23,14 @@ from engine import (
 
 from .models import Answer, Claim, Evaluation, Inspection
 
-SUPPORTED = {FactType.BOOLEAN, FactType.NUMBER, FactType.CHOICE, FactType.MULTI_CHOICE}
+SUPPORTED = {
+    FactType.BOOLEAN,
+    FactType.NUMBER,
+    FactType.CHOICE,
+    FactType.MULTI_CHOICE,
+    FactType.TEXT,
+}
+MAX_TEXT = 500
 _DECIMAL = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?", re.ASCII)
 
 
@@ -87,6 +94,14 @@ def clean_value(fact: Fact, raw: Any) -> Any:
         if fact.valid_range is None or not fact.valid_range.contains(number):
             raise validation_error(range_message(fact), "value")
         return str(number)
+    if fact.type is FactType.TEXT:
+        # Customer words: kept exactly as typed (trimmed) and never read by a Rule.
+        text = raw.strip() if isinstance(raw, str) else ""
+        if not text or "\x00" in text:
+            raise validation_error("Enter an answer.", "value")
+        if len(text) > MAX_TEXT:
+            raise validation_error(f"Keep the answer to {MAX_TEXT} characters or fewer.", "value")
+        return text
     if fact.type is FactType.CHOICE:
         if not isinstance(raw, str) or raw not in fact.options:
             raise validation_error("Choose one of the listed options.", "value")

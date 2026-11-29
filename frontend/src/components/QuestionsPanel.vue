@@ -68,7 +68,7 @@ function reset() {
 }
 
 const current = computed(() => state.value?.current ?? null)
-const supported = computed(() => ['boolean', 'number', 'choice', 'multi_choice'].includes(current.value?.type ?? ''))
+const supported = computed(() => ['boolean', 'number', 'choice', 'multi_choice', 'text'].includes(current.value?.type ?? ''))
 const ready = computed(() => filled(draft.value))
 
 /** Stale or not-askable means someone moved the inspection on: show where it really is. */
@@ -197,7 +197,7 @@ async function save(row: AnsweredRow) {
           <template v-else>
             <span class="q">{{ a.text }}</span>
             <span class="right">
-              <strong :class="['a', { mono: a.type === 'number' }]">{{ display(a.value, a.unit) }}</strong>
+              <strong :class="['a', { mono: a.type === 'number', prose: a.type === 'text' }]">{{ display(a.value, a.unit) }}</strong>
               <button v-if="state.editable && !editing" type="button" class="link" :aria-label="`Edit answer: ${a.text}`" @click="edit(a)">Edit</button>
             </span>
           </template>
@@ -275,6 +275,12 @@ async function save(row: AnsweredRow) {
   min-height: var(--p-graphite-spacing-row-height);
   align-items: center;
   border-bottom: 1px solid var(--p-graphite-border);
+}
+.prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: right;
+  min-width: 0;
 }
 .mono {
   font-family: var(--p-graphite-typography-mono-strong-font-family);

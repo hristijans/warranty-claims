@@ -2,12 +2,14 @@
 import InputText from 'primevue/inputtext'
 import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
+import Textarea from 'primevue/textarea'
 
 import OptionChips from './OptionChips.vue'
 
 /** The input for one question: Yes/No chips or a mono number with its unit. Draft is text. */
 /** Above this many options a list replaces the chips. */
 const CHIP_LIMIT = 8
+const MAX_TEXT = 500
 
 const props = defineProps<{
   type: string
@@ -83,6 +85,19 @@ const emit = defineEmits<{ enter: [] }>()
       </div>
       <p v-if="!props.error && props.help" class="help">{{ props.help }}</p>
     </template>
+    <template v-else-if="props.type === 'text'">
+      <Textarea
+        :model-value="typeof draft === 'string' ? draft : ''"
+        rows="4"
+        :aria-label="props.label"
+        :invalid="!!props.error"
+        :disabled="props.disabled"
+        @update:model-value="draft = String($event ?? '')"
+      />
+      <p :class="['counter', { over: typeof draft === 'string' && draft.trim().length > MAX_TEXT }]" aria-live="polite">
+        {{ typeof draft === 'string' ? draft.trim().length : 0 }} / {{ MAX_TEXT }}
+      </p>
+    </template>
     <p v-else class="help">This kind of question is answered in a later release.</p>
     <p v-if="props.error" class="error" role="alert">{{ props.error }}</p>
   </div>
@@ -96,6 +111,17 @@ const emit = defineEmits<{ enter: [] }>()
 }
 .mono {
   font-family: var(--p-graphite-typography-mono-strong-font-family);
+}
+.counter {
+  margin: 0;
+  text-align: right;
+  color: var(--p-graphite-muted);
+}
+.counter.over {
+  color: var(--p-graphite-danger);
+}
+.answer-input :deep(textarea) {
+  width: 100%;
 }
 .unit,
 .help {

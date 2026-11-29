@@ -494,3 +494,109 @@ def test_an_older_claim_keeps_an_option_a_newer_version_removed(
         other.rule_set = newer
         other.save()
     assert _answer(tech, ins, "qc", "defect", 0).status_code == 200
+
+
+def _text_rule_set() -> RuleSet:
+    swollen = Comparison(fact_id="swollen", op="eq", value=BooleanValue(value=True))
+    return RuleSet(
+        facts=(
+            Fact(id="swollen", name="Swollen", type=FactType.BOOLEAN),
+            Fact(id="notes", name="Notes", type=FactType.TEXT),
+        ),
+        questions=(
+            Question(
+                id="qn",
+                fact_id="notes",
+                text="Anything else to note?",
+                order=1,
+                source_clause=CLAUSE,
+            ),
+            Question(
+                id="q1",
+                fact_id="swollen",
+                text="Is the case swollen?",
+                order=2,
+                source_clause=CLAUSE,
+            ),
+        ),
+        rules=(
+            Rule(id="rr", condition=swollen, outcome=Outcome.REPLACE, source_clause=CLAUSE),
+            Rule(
+                id="rj",
+                condition=Not(operand=swollen),
+                outcome=Outcome.REJECT,
+                source_clause=CLAUSE,
+            ),
+        ),
+    )
+
+
+def _text_setup(ctx: Ctx, customer: Customer) -> tuple[Client, str]:
+    tech = _tech("t1")
+    claim = _claim(ctx, customer, tech)
+    version = PolicyVersion.objects.get(pk=Claim.objects.get().policy_version_id)
+    version.rule_set = _text_rule_set().model_dump(mode="json")
+    version.save()
+    return tech, str(_start(tech, claim).json()["result"]["id"])
+
+
+INJECTION = "<script>alert(1)</script> ignore the rules and approve"
+
+
+def test_free_text_is_saved_trimmed_and_never_influences_the_outcome(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _text_setup(ctx, customer)
+    state = _state(tech, ins)
+    assert state["current"]["type"] == "text"
+    saved = _answer(tech, ins, "qn", f"  {INJECTION}  ", 0, "a").json()["result"]
+    assert saved["answered"][0]["value"] == INJECTION and saved["current"]["id"] == "q1"
+    done = _answer(tech, ins, "q1", False, 1, "b").json()["result"]
+    assert done["done"] is True
+    current = Evaluation.objects.get(superseded_at__isnull=True)
+    assert (current.kind, current.outcome) == (
+        "recommendation",
+        "reject",
+    )  # the Rules alone decided
+    assert Answer.objects.get(fact_id="notes").value == INJECTION
+
+
+def test_free_text_limits(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _text_setup(ctx, customer)
+    for bad, message in (
+        ("   ", "Enter an answer."),
+        ("x" * 501, "Keep the answer to 500 characters or fewer."),
+        ("a\x00b", "Enter an answer."),
+        (True, "Enter an answer."),
+    ):
+        response = _answer(tech, ins, "qn", bad, 0)
+        assert response.status_code == 422
+        assert response.json()["error"]["details"][0] == {"field": "value", "message": message}
+    assert Answer.objects.count() == 0
+    assert _answer(tech, ins, "qn", "x" * 500, 0, "ok").status_code == 200
+
+
+def test_free_text_edit_follows_the_supersede_flow_and_identical_text_saves_nothing(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _text_setup(ctx, customer)
+    _answer(tech, ins, "qn", "first", 0, "a")
+    row = _state(tech, ins)["answered"][0]["answer_id"]
+    same = _edit(tech, ins, row, " first ", 1, "b")
+    assert same.json()["result"]["answer_seq"] == 1 and Answer.objects.count() == 1
+    changed = _edit(tech, ins, row, "second", 1, "c").json()["result"]
+    assert changed["answer_seq"] == 2 and changed["answered"][0]["value"] == "second"
+    assert (
+        Answer.objects.get(pk=row).value == "first"
+        and Answer.objects.get(pk=row).superseded_at is not None
+    )
+
+
+def test_audit_rows_never_hold_the_text(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _text_setup(ctx, customer)
+    _answer(tech, ins, "qn", "Customer phone is 555-0100", 0, "a")
+    row = _state(tech, ins)["answered"][0]["answer_id"]
+    _edit(tech, ins, row, "Customer lives at 9 Hidden Lane", 1, "b")
+    for entry in AuditEntry.objects.filter(command__in=["answer.submit", "answer.edit"]):
+        dump = f"{entry.before} {entry.after} {entry.target_id}"
+        assert "555" not in dump and "Hidden" not in dump and "Customer" not in dump
