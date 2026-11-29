@@ -20,7 +20,7 @@ const emit = defineEmits<{ answered: [count: number] }>()
 
 const state = ref<InspectionState>()
 const loadError = ref<string>()
-const draft = ref('')
+const draft = ref<string | string[]>('')
 const fieldError = ref<string>()
 const failure = ref<string>()
 const busy = ref(false)
@@ -28,11 +28,24 @@ let key = newIdempotencyKey()
 
 // One row at a time can be edited; it has its own draft so the active card is untouched.
 const editing = ref<string>()
-const editDraft = ref('')
+const editDraft = ref<string | string[]>('')
 const editError = ref<string>()
 const editFailure = ref<string>()
 const saving = ref(false)
 let editKey = newIdempotencyKey()
+
+type Value = boolean | string | string[]
+const isList = (type?: string) => type === 'choice' || type === 'multi_choice'
+const emptyDraft = (type?: string): string | string[] => (isList(type) ? [] : '')
+/** The text or list the input edits, from a stored value. */
+const toDraft = (type: string, value: Value): string | string[] =>
+  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : type === 'choice' ? [String(value)] : Array.isArray(value) ? [...value] : String(value)
+/** The value to send. */
+const toValue = (type: string, d: string | string[]): Value =>
+  type === 'boolean' ? d === 'Yes' : type === 'choice' ? (d as string[])[0] ?? '' : type === 'multi_choice' ? (d as string[]) : (d as string)
+const sameDraft = (a: string | string[], b: string | string[]) =>
+  Array.isArray(a) && Array.isArray(b) ? a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n') : String(a).trim() === String(b).trim()
+const filled = (d: string | string[]) => (Array.isArray(d) ? d.length > 0 : d.trim().length > 0)
 
 function apply(next: InspectionState) {
   state.value = next
@@ -48,15 +61,15 @@ onMounted(load)
 watch(() => props.inspectionId, () => { state.value = undefined; reset(); cancel(); load() })
 
 function reset() {
-  draft.value = ''
+  draft.value = emptyDraft(current.value?.type)
   fieldError.value = undefined
   failure.value = undefined
   key = newIdempotencyKey()
 }
 
 const current = computed(() => state.value?.current ?? null)
-const supported = computed(() => current.value?.type === 'boolean' || current.value?.type === 'number')
-const ready = computed(() => draft.value.trim().length > 0)
+const supported = computed(() => ['boolean', 'number', 'choice', 'multi_choice'].includes(current.value?.type ?? ''))
+const ready = computed(() => filled(draft.value))
 
 /** Stale or not-askable means someone moved the inspection on: show where it really is. */
 async function resync(set: (m: string) => void) {
@@ -73,7 +86,7 @@ async function next() {
   busy.value = true
   fieldError.value = undefined
   failure.value = undefined
-  const value = q.type === 'boolean' ? draft.value === 'Yes' : draft.value
+  const value = toValue(q.type, draft.value)
   const res = await submitAnswer(props.inspectionId, { question_id: q.id, value, expected_answer_seq: s.answer_seq }, key)
   busy.value = false
   if (res.ok) {
@@ -93,13 +106,12 @@ async function next() {
   if (res.error.code !== 'Transient') key = newIdempotencyKey()
 }
 
-const shown = (value: boolean | string) => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value)
-const display = (value: boolean | string, unit: string | null | undefined) =>
-  typeof value === 'boolean' ? shown(value) : unit ? `${value} ${unit}` : value
+const display = (value: Value, unit: string | null | undefined) =>
+  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : Array.isArray(value) ? value.join(', ') : unit ? `${value} ${unit}` : value
 
 function edit(row: AnsweredRow) {
   editing.value = row.answer_id
-  editDraft.value = shown(row.value)
+  editDraft.value = toDraft(row.type, row.value)
   editError.value = undefined
   editFailure.value = undefined
   editKey = newIdempotencyKey()
@@ -112,11 +124,11 @@ function cancel() {
 async function save(row: AnsweredRow) {
   const s = state.value
   if (!s || saving.value) return
-  if (editDraft.value.trim() === shown(row.value)) return cancel() // unchanged: nothing to save
+  if (sameDraft(editDraft.value, toDraft(row.type, row.value))) return cancel() // unchanged: nothing to save
   saving.value = true
   editError.value = undefined
   editFailure.value = undefined
-  const value = row.type === 'boolean' ? editDraft.value === 'Yes' : editDraft.value
+  const value = toValue(row.type, editDraft.value)
   const res = await editAnswer(props.inspectionId, row.answer_id, { value, expected_answer_seq: s.answer_seq }, editKey)
   saving.value = false
   if (res.ok) {
@@ -167,6 +179,7 @@ async function save(row: AnsweredRow) {
               <AnswerInput
                 v-model="editDraft"
                 :type="a.type"
+                :options="a.options"
                 :unit="a.unit"
                 :error="editError"
                 :disabled="saving"
@@ -177,7 +190,7 @@ async function save(row: AnsweredRow) {
               <div class="actions">
                 <span v-if="saving" class="muted">Saving...</span>
                 <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="cancel" />
-                <Button label="Save" type="button" :disabled="saving || !editDraft.trim()" @click="save(a)" />
+                <Button label="Save" type="button" :disabled="saving || !filled(editDraft)" @click="save(a)" />
               </div>
             </div>
           </template>
@@ -195,6 +208,7 @@ async function save(row: AnsweredRow) {
           <AnswerInput
             v-model="draft"
             :type="current.type"
+            :options="current.options"
             :unit="current.unit"
             :help="current.help"
             :error="fieldError"

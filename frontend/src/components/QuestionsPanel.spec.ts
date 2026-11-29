@@ -12,6 +12,8 @@ const volts = { id: 'q2', text: 'Resting voltage?', type: 'number', unit: 'V', h
 const state = (over: object = {}) => ({
   inspection_id: '1', claim_id: '9', answer_seq: 0, editable: true, answered: [], done: false, current: yesNo, ...over,
 })
+const rowOf = (id: string, qid: string, text: string, type: string, value: boolean | string | string[], unit: string | null = null, options: string[] = []) =>
+  ({ answer_id: id, question_id: qid, text, type, value, unit, options })
 const ok = (over: object = {}) => () => json(200, { ok: true, result: state(over) })
 const fail = (status: number, code: string, message: string, details: unknown = null) => () =>
   json(status, { ok: false, error: { code, message, details } })
@@ -137,8 +139,6 @@ describe('QuestionsPanel', () => {
   })
 
   describe('editing an earlier answer', () => {
-    const rowOf = (id: string, qid: string, text: string, type: string, value: boolean | string, unit: string | null = null) =>
-      ({ answer_id: id, question_id: qid, text, type, value, unit })
     const answered = [rowOf('5', 'q1', 'Is the case swollen?', 'boolean', false), rowOf('6', 'q2', 'Resting voltage?', 'number', '12.5', 'V')]
     const done = (over: object = {}) => state({ answer_seq: 2, done: true, current: null, answered, ...over })
     const editLink = (w: VueWrapper, n: number) => w.findAll('button.link')[n]!
@@ -239,6 +239,75 @@ describe('QuestionsPanel', () => {
       expect(loads).toBe(2)
       expect(wrapper.find('.edit').exists()).toBe(false)
       expect(wrapper.text()).toContain('The inspection changed.')
+    })
+  })
+
+  describe('choice questions', () => {
+    const single = { id: 'qc', text: 'Likely cause?', type: 'choice', unit: null, help: null, options: ['abuse', 'age', 'defect'] }
+    const multi = { id: 'qs', text: 'Signs seen?', type: 'multi_choice', unit: null, help: null, options: ['leak', 'swell', 'heat'] }
+    const many = Array.from({ length: 9 }, (_, i) => `Option ${i + 1}`)
+    const chips = (w: VueWrapper) => w.findAll('.active-question-card [role=radio], .active-question-card [role=checkbox]')
+
+    it('shows radio chips for a few options and enables Next only after a choice', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ current: single }),
+        'POST /api/inspections/1/answers': ok({ answer_seq: 1, done: true, current: null }),
+      })
+      expect(chips(wrapper).map((c) => c.text())).toEqual(['abuse', 'age', 'defect'])
+      expect(next(wrapper).attributes('disabled')).toBeDefined()
+      await chips(wrapper)[2]!.trigger('click')
+      expect(next(wrapper).attributes('disabled')).toBeUndefined()
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      expect(await calls.find((c) => c.method === 'POST')!.clone().json()).toEqual({ question_id: 'qc', value: 'defect', expected_answer_seq: 0 })
+    })
+
+    it('shows checkbox chips for multi-choice, needs one choice and sends the list', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ current: multi }),
+        'POST /api/inspections/1/answers': ok({ answer_seq: 1, done: true, current: null }),
+      })
+      expect(next(wrapper).attributes('disabled')).toBeDefined()
+      await chips(wrapper)[0]!.trigger('click')
+      await chips(wrapper)[2]!.trigger('click')
+      expect(next(wrapper).attributes('disabled')).toBeUndefined()
+      await chips(wrapper)[0]!.trigger('click') // untick
+      await chips(wrapper)[0]!.trigger('click')
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      expect(await calls.find((c) => c.method === 'POST')!.clone().json()).toEqual({ question_id: 'qs', value: expect.arrayContaining(['leak', 'heat']), expected_answer_seq: 0 })
+    })
+
+    it('switches to a searchable select above eight options', async () => {
+      const { wrapper } = await open({ 'GET /api/inspections/1/state': ok({ current: { ...single, options: many } }) })
+      expect(chips(wrapper)).toHaveLength(0)
+      expect(wrapper.find('.p-select').exists()).toBe(true)
+      const multiWrapper = await open({ 'GET /api/inspections/1/state': ok({ current: { ...multi, options: many } }) })
+      expect(multiWrapper.wrapper.find('.p-multiselect').exists()).toBe(true)
+    })
+
+    it('shows labels joined by commas in the row and opens the same chips on Edit', async () => {
+      const rows = [rowOf('5', 'qc', 'Likely cause?', 'choice', 'defect', null, ['abuse', 'age', 'defect']), rowOf('6', 'qs', 'Signs seen?', 'multi_choice', ['leak', 'heat'], null, ['leak', 'swell', 'heat'])]
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': ok({ answer_seq: 2, done: true, current: null, answered: rows }),
+      })
+      const text = wrapper.findAll('.question-row').map((r) => r.get('strong').text())
+      expect(text).toEqual(['defect', 'leak, heat'])
+      await wrapper.findAll('button.link')[1]!.trigger('click')
+      const boxes = wrapper.findAll('.edit [role=checkbox]')
+      expect(boxes.map((b) => b.attributes('aria-checked'))).toEqual(['true', 'false', 'true'])
+    })
+
+    it('shows the inline message for a refused option', async () => {
+      const message = 'Choose one of the listed options.'
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': ok({ current: single }),
+        'POST /api/inspections/1/answers': fail(422, 'Validation', message, [{ field: 'value', message }]),
+      })
+      await chips(wrapper)[0]!.trigger('click')
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[role=alert]').text()).toBe(message)
     })
   })
 })

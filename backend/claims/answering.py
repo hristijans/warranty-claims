@@ -23,7 +23,7 @@ from engine import (
 
 from .models import Answer, Claim, Evaluation, Inspection
 
-SUPPORTED = {FactType.BOOLEAN, FactType.NUMBER}
+SUPPORTED = {FactType.BOOLEAN, FactType.NUMBER, FactType.CHOICE, FactType.MULTI_CHOICE}
 _DECIMAL = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?", re.ASCII)
 
 
@@ -38,6 +38,8 @@ def current_answers(inspection: Inspection) -> list[Answer]:
 def engine_value(fact: Fact, stored: Any) -> Any:
     if fact.type is FactType.NUMBER:
         return Decimal(stored)
+    if fact.type is FactType.MULTI_CHOICE:
+        return frozenset(stored)
     return stored
 
 
@@ -85,6 +87,18 @@ def clean_value(fact: Fact, raw: Any) -> Any:
         if fact.valid_range is None or not fact.valid_range.contains(number):
             raise validation_error(range_message(fact), "value")
         return str(number)
+    if fact.type is FactType.CHOICE:
+        if not isinstance(raw, str) or raw not in fact.options:
+            raise validation_error("Choose one of the listed options.", "value")
+        return raw
+    if fact.type is FactType.MULTI_CHOICE:
+        if not isinstance(raw, list) or not raw:
+            raise validation_error("Choose at least one option.", "value")
+        if any(not isinstance(o, str) for o in raw) or len(set(raw)) != len(raw):
+            raise validation_error("Each option can be chosen only once.", "value")
+        if any(o not in fact.options for o in raw):
+            raise validation_error("Choose from the listed options.", "value")
+        return [o for o in fact.options if o in raw]  # stored in the fact's own order
     raise validation_error("This kind of question cannot be answered here yet.", "value")
 
 

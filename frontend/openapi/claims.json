@@ -1644,6 +1644,12 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             ],
             "title": "Value"
@@ -1658,6 +1664,13 @@
               }
             ],
             "title": "Unit"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
           }
         },
         "required": [
@@ -1666,7 +1679,8 @@
           "text",
           "type",
           "value",
-          "unit"
+          "unit",
+          "options"
         ],
         "title": "AnsweredOut",
         "type": "object"
@@ -1818,6 +1832,12 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             ],
             "title": "Value"
@@ -1844,6 +1864,12 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             ],
             "title": "Value"

@@ -549,9 +549,11 @@ export interface components {
              */
             type: "boolean" | "number" | "date" | "text" | "choice" | "multi_choice" | "file";
             /** Value */
-            value: boolean | string;
+            value: boolean | string | string[];
             /** Unit */
             unit: string | null;
+            /** Options */
+            options: string[];
         };
         /** QuestionOut */
         QuestionOut: {
@@ -601,14 +603,14 @@ export interface components {
             /** Question Id */
             question_id: string;
             /** Value */
-            value: boolean | string;
+            value: boolean | string | string[];
             /** Expected Answer Seq */
             expected_answer_seq: number;
         };
         /** EditIn */
         EditIn: {
             /** Value */
-            value: boolean | string;
+            value: boolean | string | string[];
             /** Expected Answer Seq */
             expected_answer_seq: number;
         };

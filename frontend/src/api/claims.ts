@@ -119,7 +119,7 @@ export const inspectionState = (inspectionId: string) =>
 
 export const submitAnswer = (
   inspectionId: string,
-  body: { question_id: string; value: boolean | string; expected_answer_seq: number },
+  body: { question_id: string; value: boolean | string | string[]; expected_answer_seq: number },
   key: string,
 ) =>
   settle<InspectionState>(
@@ -132,7 +132,7 @@ export const submitAnswer = (
 export const editAnswer = (
   inspectionId: string,
   answerId: string,
-  body: { value: boolean | string; expected_answer_seq: number },
+  body: { value: boolean | string | string[]; expected_answer_seq: number },
   key: string,
 ) =>
   settle<InspectionState>(

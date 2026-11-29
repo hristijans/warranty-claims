@@ -26,12 +26,12 @@ _technician = require_role(ROLE_TECHNICIAN)
 
 class AnswerIn(Schema):
     question_id: str
-    value: bool | str
+    value: bool | str | list[str]
     expected_answer_seq: int
 
 
 class EditIn(Schema):
-    value: bool | str
+    value: bool | str | list[str]
     expected_answer_seq: int
 
 
@@ -49,8 +49,9 @@ class AnsweredOut(Schema):
     question_id: str
     text: str
     type: Literal["boolean", "number", "date", "text", "choice", "multi_choice", "file"]
-    value: bool | str
+    value: bool | str | list[str]
     unit: str | None
+    options: list[str]
 
 
 class StateOut(Schema):
@@ -89,6 +90,7 @@ def _state(inspection: Inspection) -> StateOut:
                 type=fact.type.value,
                 value=a.value,
                 unit=fact.unit,
+                options=list(fact.options),
             )
         )
     current = None

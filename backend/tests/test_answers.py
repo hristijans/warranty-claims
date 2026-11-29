@@ -346,3 +346,151 @@ def test_edit_replay_and_other_principals(ctx: Ctx, customer: Customer) -> None:
         assert _edit(client, ins, ids["q2"], "13", 3, "x").status_code == 403
     assert _edit(Client(), ins, ids["q2"], "13", 3).status_code == 401
     assert Answer.objects.count() == 3
+
+
+def _choice_rule_set() -> RuleSet:
+    from engine import Includes, OneOf
+
+    return RuleSet(
+        facts=(
+            Fact(
+                id="cause", name="Cause", type=FactType.CHOICE, options=("abuse", "age", "defect")
+            ),
+            Fact(
+                id="signs",
+                name="Signs",
+                type=FactType.MULTI_CHOICE,
+                options=("leak", "swell", "heat"),
+            ),
+        ),
+        questions=(
+            Question(id="qc", fact_id="cause", text="Likely cause?", order=1, source_clause=CLAUSE),
+            Question(id="qs", fact_id="signs", text="Signs seen?", order=2, source_clause=CLAUSE),
+        ),
+        rules=(
+            Rule(
+                id="rd",
+                condition=OneOf(fact_id="cause", options=("defect",)),
+                outcome=Outcome.REPLACE,
+                priority=1,
+                source_clause=CLAUSE,
+            ),
+            Rule(
+                id="rh",
+                condition=Includes(fact_id="signs", options=("heat", "swell")),
+                outcome=Outcome.REJECT,
+                source_clause=CLAUSE,
+            ),
+            Rule(
+                id="ra",
+                condition=OneOf(fact_id="cause", options=("age", "abuse")),
+                outcome=Outcome.REPAIR,
+                source_clause=CLAUSE,
+            ),
+        ),
+    )
+
+
+def _choice_setup(ctx: Ctx, customer: Customer) -> tuple[Client, str]:
+    tech = _tech("t1")
+    claim = _claim(ctx, customer, tech)
+    version = PolicyVersion.objects.get(pk=Claim.objects.get().policy_version_id)
+    version.rule_set = _choice_rule_set().model_dump(mode="json")
+    version.save()
+    return tech, str(_start(tech, claim).json()["result"]["id"])
+
+
+def test_choice_and_multi_choice_walk_and_match_the_rules(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    state = _state(tech, ins)
+    assert state["current"]["type"] == "choice" and state["current"]["options"] == [
+        "abuse",
+        "age",
+        "defect",
+    ]
+    after = _answer(tech, ins, "qc", "defect", 0, "a").json()["result"]
+    assert after["current"]["type"] == "multi_choice" and after["current"]["options"] == [
+        "leak",
+        "swell",
+        "heat",
+    ]
+    done = _answer(tech, ins, "qs", ["heat", "leak"], 1, "b").json()["result"]
+    assert done["done"] is True
+    assert [a["value"] for a in done["answered"]] == ["defect", ["leak", "heat"]]  # fact order
+    current = Evaluation.objects.get(superseded_at__isnull=True)
+    assert current.outcome == "replace" and current.detail["matching_rule_ids"] == ["rd", "rh"]
+
+
+def test_multi_choice_includes_decides_on_its_own(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    _answer(tech, ins, "qc", "age", 0, "a")
+    _answer(tech, ins, "qs", ["leak"], 1, "b")
+    assert Evaluation.objects.get(superseded_at__isnull=True).outcome == "repair"
+    ids = {a["question_id"]: a["answer_id"] for a in _state(tech, ins)["answered"]}
+    _edit(
+        tech, ins, ids["qs"], ["swell"], 2, "c"
+    )  # includes swell: reject outranks nothing, ties conflict
+    last = Evaluation.objects.get(superseded_at__isnull=True)
+    assert last.kind == "escalation" and last.detail["reason"] == "conflict"
+
+
+@pytest.mark.parametrize(
+    ("question", "value", "message"),
+    [
+        ("qc", "nope", "Choose one of the listed options."),
+        ("qc", ["age"], "Choose one of the listed options."),
+        ("qc", True, "Choose one of the listed options."),
+    ],
+)
+def test_bad_single_choice_values_are_refused(
+    ctx: Ctx, customer: Customer, question: str, value: Any, message: str
+) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    response = _answer(tech, ins, question, value, 0)
+    assert response.status_code == 422
+    assert response.json()["error"]["details"][0] == {"field": "value", "message": message}
+    assert Answer.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ([], "Choose at least one option."),
+        ("leak", "Choose at least one option."),
+        (["leak", "leak"], "Each option can be chosen only once."),
+        (["leak", "fire"], "Choose from the listed options."),
+    ],
+)
+def test_bad_multi_choice_values_are_refused(
+    ctx: Ctx, customer: Customer, value: Any, message: str
+) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    _answer(tech, ins, "qc", "age", 0, "a")
+    response = _answer(tech, ins, "qs", value, 1, "b")
+    assert response.status_code == 422
+    assert response.json()["error"]["details"][0]["message"] == message
+    assert Answer.objects.count() == 1
+
+
+def test_identical_choice_edit_saves_nothing_even_when_order_differs(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    _answer(tech, ins, "qc", "age", 0, "a")
+    _answer(tech, ins, "qs", ["leak", "heat"], 1, "b")
+    ids = {a["question_id"]: a["answer_id"] for a in _state(tech, ins)["answered"]}
+    same = _edit(tech, ins, ids["qs"], ["heat", "leak"], 2, "c")
+    assert same.json()["result"]["answer_seq"] == 2 and Answer.objects.count() == 2
+
+
+def test_an_older_claim_keeps_an_option_a_newer_version_removed(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _choice_setup(ctx, customer)
+    newer = _choice_rule_set().model_dump(mode="json")
+    newer["facts"][0]["options"] = ["abuse", "age"]  # "defect" removed in a newer version
+    other = PolicyVersion.objects.exclude(pk=Claim.objects.get().policy_version_id).first()
+    if other is not None:
+        other.rule_set = newer
+        other.save()
+    assert _answer(tech, ins, "qc", "defect", 0).status_code == 200
