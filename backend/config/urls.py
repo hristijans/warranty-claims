@@ -2,6 +2,7 @@ from django.urls import path
 
 from accounts.api import api as auth_api
 from catalog.api import api as catalog_api
+from customers.api import api as customers_api
 from health.api import api as health_api
 from policies.api import api as policies_api
 
@@ -9,5 +10,6 @@ urlpatterns = [
     path("api/", auth_api.urls),
     path("api/", catalog_api.urls),
     path("api/", policies_api.urls),
+    path("api/", customers_api.urls),
     path("", health_api.urls),
 ]

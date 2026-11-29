@@ -43,7 +43,7 @@ extend-exclude = ["frontend/node_modules", "documents", "_bmad", ".claude"]
 select = ["E", "F", "I", "B", "UP", "DJ"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ai_service", "policies", "config", "health", "accounts", "catalog", "commands", "engine", "backend"]
+known-first-party = ["ai_service", "policies", "config", "health", "accounts", "catalog", "customers", "commands", "engine", "backend"]
 
 [tool.mypy]
 python_version = "3.13"

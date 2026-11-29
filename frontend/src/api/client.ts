@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 
 import type { paths as catalogPaths } from './generated/catalog'
+import type { paths as customersPaths } from './generated/customers'
 import type { paths as policiesPaths } from './generated/policies'
 import type { paths } from './generated/schema'
 
@@ -48,3 +49,4 @@ function build<P extends object>() {
 export const client = build<paths>()
 export const catalogClient = build<catalogPaths>()
 export const policiesClient = build<policiesPaths>()
+export const customersClient = build<customersPaths>()

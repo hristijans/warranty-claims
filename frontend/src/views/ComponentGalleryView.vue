@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CustomerForm from '@/components/CustomerForm.vue'
 import DataTable from '@/components/DataTable.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FileDrop from '@/components/FileDrop.vue'
@@ -69,6 +70,11 @@ const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
       <DataTable :columns="tableColumns" :rows="[]" sort-key="created">
         <template #empty><EmptyState title="No brands yet." /></template>
       </DataTable>
+    </section>
+
+    <h2>customer-form</h2>
+    <section class="stack">
+      <CustomerForm @saved="last = 'customer saved'" @cancel="last = 'customer cancel'" />
     </section>
 
     <h2>file-drop</h2>

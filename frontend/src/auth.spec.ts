@@ -13,6 +13,7 @@ const loginOk = (user: object) => ({
   ...signedOut,
   'GET /api/auth/csrf': () => new Response(null, { status: 204 }),
   'POST /api/auth/login': () => json(200, user),
+  'GET /api/customers': () => json(200, { ok: true, result: { items: [], total: 0, page: 1, page_size: 25 } }),
 })
 
 async function signIn(wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper'], pw = 'pw') {
@@ -24,7 +25,7 @@ async function signIn(wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper'], 
 
 // lazy route components resolve across macrotasks, so flushPromises alone is not enough
 async function settle() {
-  await new Promise((r) => setTimeout(r, 100))
+  await new Promise((r) => setTimeout(r, 400))
   await flushPromises()
 }
 

@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "accounts",
     "commands",
     "catalog",
+    "customers",
     "policies",
     "health",
 ]
