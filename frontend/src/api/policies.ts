@@ -232,3 +232,12 @@ export const saveDraft = (uploadId: string, expectedStatus: string, key: string)
       params: { path: at(uploadId), header: header(key) },
     }),
   )
+
+export type ApproveInput = components['schemas']['ApproveIn']
+export const approveVersion = (uploadId: string, body: ApproveInput, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/approve', {
+      body,
+      params: { path: at(uploadId), header: header(key) },
+    }),
+  )

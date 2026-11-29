@@ -432,6 +432,7 @@ from .clause_api import router as clause_router  # noqa: E402
 api.add_router("", router)
 api.add_router("", clause_router)
 
+from .approve_api import router as approve_router  # noqa: E402
 from .draft_api import router as draft_router  # noqa: E402
 from .facts_api import router as facts_router  # noqa: E402
 from .guidance_api import router as guidance_router  # noqa: E402
@@ -449,4 +450,5 @@ api.add_router("", review_router)
 api.add_router("", guidance_router)
 api.add_router("", worklist_router)
 api.add_router("", draft_router)
+api.add_router("", approve_router)
 __all__ = ["CommandError", "ErrorCode", "api"]

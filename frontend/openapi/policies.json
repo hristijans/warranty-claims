@@ -2320,6 +2320,91 @@
           "required": true
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/approve": {
+      "post": {
+        "operationId": "policies_approve_api_approve",
+        "summary": "Approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -4059,13 +4144,49 @@
             },
             "title": "Gates",
             "type": "array"
+          },
+          "rule_set_hash": {
+            "title": "Rule Set Hash",
+            "type": "string"
+          },
+          "coverage_token": {
+            "title": "Coverage Token",
+            "type": "string"
+          },
+          "question_diffs": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionDiff"
+            },
+            "title": "Question Diffs",
+            "type": "array"
+          },
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "battery_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Battery Types",
+            "type": "array"
+          },
+          "replaces_active": {
+            "title": "Replaces Active",
+            "type": "boolean"
           }
         },
         "required": [
           "upload_id",
           "version_status",
           "ready",
-          "gates"
+          "gates",
+          "rule_set_hash",
+          "coverage_token",
+          "question_diffs",
+          "brand",
+          "battery_types",
+          "replaces_active"
         ],
         "title": "ApprovalCheck",
         "type": "object"
@@ -4149,6 +4270,29 @@
           "ids"
         ],
         "title": "Gate",
+        "type": "object"
+      },
+      "QuestionDiff": {
+        "properties": {
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "battery_type": {
+            "title": "Battery Type",
+            "type": "string"
+          },
+          "active_version_id": {
+            "title": "Active Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "battery_type",
+          "active_version_id"
+        ],
+        "title": "QuestionDiff",
         "type": "object"
       },
       "FactIn": {
@@ -4697,6 +4841,29 @@
           "expected_status"
         ],
         "title": "SaveDraftIn",
+        "type": "object"
+      },
+      "ApproveIn": {
+        "properties": {
+          "expected_status": {
+            "title": "Expected Status",
+            "type": "string"
+          },
+          "rule_set_hash": {
+            "title": "Rule Set Hash",
+            "type": "string"
+          },
+          "coverage_token": {
+            "title": "Coverage Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_status",
+          "rule_set_hash",
+          "coverage_token"
+        ],
+        "title": "ApproveIn",
         "type": "object"
       }
     }

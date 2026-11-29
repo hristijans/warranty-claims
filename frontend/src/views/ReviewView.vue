@@ -20,7 +20,7 @@ defineProps<{
 }>()
 const inflight = ref(0)
 const busy = (on: boolean) => (inflight.value += on ? 1 : -1)
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string]; changed: []; 'retry-findings': []; 'retry-approval': []; 'show-rules': [] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string]; changed: []; 'retry-findings': []; 'retry-approval': []; 'show-rules': []; approved: []; refresh: [] }>()
 
 /** Send the Admin to the first item a gate names: a row here, or the Rules tab for facts and findings. */
 async function goto(gate: ApprovalGate) {
@@ -46,7 +46,7 @@ async function goto(gate: ApprovalGate) {
         </template>
       </span>
     </header>
-    <ApprovalGates v-if="ruleSet.editable" :state="approvalState" :check="approval" @retry="emit('retry-approval')" @goto="goto" />
+    <ApprovalGates v-if="ruleSet.editable" :upload-id="uploadId" :state="approvalState" :check="approval" @retry="emit('retry-approval')" @goto="goto" @approved="emit('approved')" @refresh="emit('refresh')" />
     <Banner v-if="findingsState === 'failed'" variant="warning" message="Range findings could not be checked." :action="{ label: 'Retry' }" @action="emit('retry-findings')" />
     <EmptyState v-if="!ruleSet.rules.length && !ruleSet.questions.length && !clauses.some((c) => c.guidance)" title="No rules yet." />
     <div v-for="r in ruleSet.rules" :id="`review-item-${r.id}`" :key="r.id">

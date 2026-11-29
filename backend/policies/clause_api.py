@@ -181,6 +181,11 @@ def _locked(upload_id: str) -> tuple[PolicyUpload, UploadAttempt, PolicyVersion,
     return upload, attempt, version, text
 
 
+def _require_editable(version: PolicyVersion) -> None:
+    if version.status not in (VersionStatus.DRAFT, VersionStatus.IN_REVIEW):
+        raise validation_error("Only a draft or a version in review can be edited")
+
+
 def _clause(attempt: UploadAttempt, clause_id: str) -> Clause:
     clause = Clause.objects.filter(attempt=attempt, pk=_parse_id(clause_id, "Clause")).first()
     if clause is None:
@@ -212,6 +217,7 @@ def split_clause(
 ) -> HttpResponse:
     def handle(ctx: CommandContext) -> SourceOut:
         upload, attempt, version, text = _locked(upload_id)
+        _require_editable(version)
         clause = _clause(attempt, clause_id)
         found = logic.links_to(_links(version, upload), clause.char_start, clause.char_end)
         if found:
@@ -260,6 +266,7 @@ def merge_with_next(
 ) -> HttpResponse:
     def handle(ctx: CommandContext) -> SourceOut:
         upload, attempt, version, text = _locked(upload_id)
+        _require_editable(version)
         clause = _clause(attempt, clause_id)
         following = (
             Clause.objects.filter(attempt=attempt, char_start__gt=clause.char_start)

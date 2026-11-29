@@ -251,7 +251,7 @@ function merge() {
           </ol>
         </section>
         <section class="editor" aria-label="Editor">
-          <RuleSetEditor :upload-id="uploadId" :clauses="clauses" @changed="refreshSource" @open-clause="select" />
+          <RuleSetEditor :upload-id="uploadId" :clauses="clauses" @changed="refreshSource" @open-clause="select" @approved="router.push('/policies')" />
         </section>
       </div>
     </template>

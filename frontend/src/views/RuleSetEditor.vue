@@ -10,7 +10,7 @@ import ReviewView from './ReviewView.vue'
 import RulesSection from './RulesSection.vue'
 
 const props = defineProps<{ uploadId: string; clauses: Clause[] }>()
-const emit = defineEmits<{ changed: []; 'open-clause': [clauseId: string] }>()
+const emit = defineEmits<{ changed: []; 'open-clause': [clauseId: string]; approved: [] }>()
 
 const ruleSet = ref<RuleSet>()
 const loading = ref(true)
@@ -73,6 +73,10 @@ async function load() {
   loading.value = false
 }
 onMounted(load)
+async function reload() {
+  await load()
+  emit('changed')
+}
 
 /** Another tab or admin saved first: show why nothing was saved and reload what is current. */
 async function stale(message: string) {
@@ -165,6 +169,8 @@ function updated(next: RuleSet) {
           @retry-findings="loadFindings"
           @retry-approval="loadApproval"
           @show-rules="tab = 'rules'"
+          @approved="emit('approved')"
+          @refresh="reload"
           @changed="changed"
         />
       </div>

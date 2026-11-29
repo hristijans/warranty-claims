@@ -101,11 +101,31 @@ class PolicyVersion(models.Model):
         max_length=20, choices=VersionStatus.choices, default=VersionStatus.DRAFT
     )
     rule_set = models.JSONField()
+    approved_by = models.CharField(max_length=64, blank=True, default="")
+    approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"{type(self).__name__} {self.pk}"
+
+
+class PolicyCoverage(models.Model):
+    """Which approved version is Active for a brand and battery-type pair. One row per pair, so
+    a pair can never have two Active versions; approving repoints the row."""
+
+    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="coverage")
+    battery_type = models.ForeignKey(BatteryType, on_delete=models.PROTECT, related_name="coverage")
+    version = models.ForeignKey(PolicyVersion, on_delete=models.PROTECT, related_name="coverage")
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["brand", "battery_type"], name="coverage_pair_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"PolicyCoverage {self.brand_id}/{self.battery_type_id}"
 
 
 class Clause(models.Model):

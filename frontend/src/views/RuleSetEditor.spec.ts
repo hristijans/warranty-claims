@@ -30,9 +30,12 @@ const ruleSet = (over: Record<string, unknown> = {}) => ({
   ok: true,
   result: { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 }, ...over },
 })
-const approval = (gates: Array<Record<string, unknown>>) => ({
+const approval = (gates: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}) => ({
   ok: true,
-  result: { upload_id: '1', version_status: 'draft', ready: gates.length === 0, gates },
+  result: {
+    upload_id: '1', version_status: 'draft', ready: gates.length === 0, gates, rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0',
+    question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false, ...extra,
+  },
 })
 const gate = (code: string, label: string, target: string, ids: string[]) => ({ code, label, count: ids.length || 1, target, ids, detail: null })
 const err = (status: number, code: string, message: string, details: unknown = null) =>
@@ -788,7 +791,7 @@ describe('Rule set editor', () => {
     const withMarks = (reviewed: number, total: number, over: Record<string, unknown> = {}) =>
       ruleSet({ facts: [VOLT], rules: [RULE], review: { reviewed, total }, ...over })
 
-    it('lists each rule beside its source clause with the count and no bulk controls or approve button', async () => {
+    it('lists each rule beside its source clause with the count and no bulk controls and a single Approve', async () => {
       const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, withMarks(0, 1)) })
       await click(wrapper, 'Review')
       const section = wrapper.get('[aria-label="Review"]')
@@ -799,7 +802,7 @@ describe('Rule set editor', () => {
       expect(row.get('.item').text()).toContain('All of: Voltage is at least 12')
       expect(section.findAll('input[type=checkbox]')).toHaveLength(1)
       expect(section.text()).not.toMatch(/select all|mark all/i)
-      expect(section.findAll('button').some((b) => /approve/i.test(b.text()))).toBe(false)
+      expect(section.findAll('button').filter((b) => /approve/i.test(b.text()))).toHaveLength(1)
     })
 
     it('shows the empty state when there is nothing to review', async () => {
@@ -1014,13 +1017,13 @@ describe('Rule set editor', () => {
       expect(section.text()).toContain('Before approval')
       expect(section.text()).toContain('1 item not reviewed')
       expect(section.text()).not.toContain('Ready to approve.')
-      expect(section.findAll('button').map((b) => b.text())).toEqual(['1 item not reviewed'])
+      expect(section.findAll('button').map((b) => b.text())).toEqual(['1 item not reviewed', 'Approve'])
     })
 
     it('shows "Ready to approve." when no gate is open', async () => {
       const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
       await click(wrapper, 'Review')
-      expect(wrapper.get('[aria-label="Approval check"]').text()).toBe('Ready to approve.')
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toContain('Ready to approve.')
     })
 
     it('never says ready when the check fails, and Retry reads it again', async () => {
@@ -1052,7 +1055,7 @@ describe('Rule set editor', () => {
       expect(wrapper.get('[aria-label="Approval check"]').text()).toContain('1 item not reviewed')
       await wrapper.get('[aria-label="Review"] input[type=checkbox]').setValue(true)
       await flushPromises()
-      expect(wrapper.get('[aria-label="Approval check"]').text()).toBe('Ready to approve.')
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toContain('Ready to approve.')
     })
 
     it('shows no gate list for a version that is not editable', async () => {
@@ -1061,6 +1064,82 @@ describe('Rule set editor', () => {
       })
       await click(wrapper, 'Review')
       expect(wrapper.find('[aria-label="Approval check"]').exists()).toBe(false)
+    })
+  })
+
+  describe('approve', () => {
+    const dialog = () => document.body.querySelector('[role=dialog]')
+    const dlgButton = (text: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find((b) => b.textContent?.trim() === text)
+
+    it('keeps Approve disabled while a gate is open and enabled when clear', async () => {
+      const open1 = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+        'GET /api/policy-uploads/1/approval-check': () => json(200, approval([gate('no_rules', 'No rules yet', 'version', [])])),
+      })
+      await click(open1.wrapper, 'Review')
+      expect((button(open1.wrapper, 'Approve')!.element as HTMLButtonElement).disabled).toBe(true)
+      const open2 = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+      await click(open2.wrapper, 'Review')
+      expect((button(open2.wrapper, 'Approve')!.element as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('asks for confirmation naming brand, types and the archive, then sends the seen state and leaves for the list', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+        'GET /api/policy-uploads/1/approval-check': () => json(200, approval([], { replaces_active: true })),
+        'POST /api/policy-uploads/1/approve': () => json(200, ruleSet({ version_status: 'approved', editable: false })),
+      })
+      await click(wrapper, 'Review')
+      await click(wrapper, 'Approve')
+      expect(dialog()?.textContent).toContain('Approve this policy version? It becomes active immediately for Yuasa and N40.')
+      expect(dialog()?.textContent).toContain('existing active version will be archived')
+      expect(calls.some((c) => c.method === 'POST')).toBe(false)
+      dlgButton('Approve')!.click()
+      await flushPromises()
+      const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/approve'))!
+      expect(post.headers.get('Idempotency-Key')).toBeTruthy()
+      expect(await post.json()).toEqual({ expected_status: 'draft', rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0' })
+    })
+
+    it('Cancel sends nothing', async () => {
+      const { wrapper, calls } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+      await click(wrapper, 'Review')
+      await click(wrapper, 'Approve')
+      dlgButton('Cancel')!.click()
+      await flushPromises()
+      expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    })
+
+    it('shows a warning with Refresh when the policy moved on, and a danger banner when blocked', async () => {
+      let reply = err(409, 'PairAlreadyCovered', 'A brand and battery type was approved by someone else since you opened this.')
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+        'POST /api/policy-uploads/1/approve': () => reply,
+      })
+      await click(wrapper, 'Review')
+      await click(wrapper, 'Approve')
+      dlgButton('Approve')!.click()
+      await flushPromises()
+      const section = wrapper.get('[aria-label="Approval check"]')
+      expect(section.text()).toContain('approved by someone else')
+      expect(section.findAll('button').some((b) => b.text() === 'Refresh')).toBe(true)
+      reply = err(422, 'Validation', 'Approval is blocked: 1 item not reviewed.')
+      await click(wrapper, 'Refresh')
+      await click(wrapper, 'Approve')
+      dlgButton('Approve')!.click()
+      await flushPromises()
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toContain('Approval is blocked: 1 item not reviewed.')
+    })
+
+    it('shows one warning per pair whose questions differ from the active version', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+        'GET /api/policy-uploads/1/approval-check': () => json(200, approval([], { question_diffs: [{ brand: 'Yuasa', battery_type: 'N40', active_version_id: '3' }] })),
+      })
+      await click(wrapper, 'Review')
+      const text = wrapper.get('[aria-label="Approval check"]').text()
+      expect(text).toContain('Questions differ from the active version for Yuasa / N40.')
+      expect(button(wrapper, 'Approve')).toBeTruthy()
     })
   })
 })
