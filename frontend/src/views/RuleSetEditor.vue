@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { getRangeFindings, getRuleSet, type Clause, type Finding, type FindingsResult, type FlagState, type RuleSet } from '@/api/policies'
+import { getApprovalCheck, getRangeFindings, getRuleSet, type ApprovalCheck, type Clause, type Finding, type FindingsResult, type FlagState, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 
 import FactsSection from './FactsSection.vue'
@@ -37,13 +37,37 @@ async function loadFindings() {
   } else findingsState.value = 'failed'
 }
 
+const approval = ref<ApprovalCheck>()
+const approvalState = ref<'loading' | 'ok' | 'failed'>('loading')
+let approvalSeq = 0
+/** The backend's one approval check; a failed call never reads as "Ready to approve." */
+async function loadApproval() {
+  const seq = ++approvalSeq
+  if (approvalState.value !== 'ok') approvalState.value = 'loading'
+  const res = await getApprovalCheck(props.uploadId)
+  if (seq !== approvalSeq) return
+  if (res.ok) {
+    approval.value = res.result
+    approvalState.value = 'ok'
+  } else {
+    approval.value = undefined
+    approvalState.value = 'failed'
+  }
+}
+
+/** Findings and the approval check both depend on every edit, mark, flag and acknowledgement. */
+function refresh() {
+  void loadFindings()
+  void loadApproval()
+}
+
 async function load() {
   loading.value = true
   loadError.value = undefined
   const res = await getRuleSet(props.uploadId)
   if (res.ok) {
     ruleSet.value = res.result
-    void loadFindings()
+    refresh()
   }
   else loadError.value = res.error.message
   loading.value = false
@@ -56,7 +80,7 @@ async function stale(message: string) {
   const res = await getRuleSet(props.uploadId)
   if (res.ok) {
     ruleSet.value = res.result
-    void loadFindings()
+    refresh()
   }
 }
 
@@ -67,12 +91,19 @@ function findingsUpdated(result: FindingsResult) {
   notAnalyzed.value = result.not_fully_analyzed
   flags.value = result.flags
   findingsState.value = 'ok'
+  void loadApproval()
+}
+
+/** Guidance changes leave the Rule Set alone but still belong in a refreshed check. */
+function changed() {
+  void loadApproval()
+  emit('changed')
 }
 
 function updated(next: RuleSet) {
   staleNotice.value = undefined
   ruleSet.value = next
-  void loadFindings()
+  refresh()
   emit('changed')
 }
 </script>
@@ -127,10 +158,14 @@ function updated(next: RuleSet) {
           :clauses="clauses"
           :flags="flags"
           :findings-state="findingsState"
+          :approval-state="approvalState"
+          :approval="approval"
           @updated="updated"
           @stale="stale"
           @retry-findings="loadFindings"
-          @changed="emit('changed')"
+          @retry-approval="loadApproval"
+          @show-rules="tab = 'rules'"
+          @changed="changed"
         />
       </div>
     </template>

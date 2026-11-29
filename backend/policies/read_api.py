@@ -9,6 +9,7 @@ from commands.errors import ErrorEnvelope
 
 from . import editor
 from . import ruleset as logic
+from .approval import ApprovalCheck, approval_check
 from .editor import RuleSetEnvelope
 from .flags import Analysis, analyze
 
@@ -43,3 +44,22 @@ def get_range_findings(request: HttpRequest, upload_id: str) -> dict[str, Any]:
 )
 def get_rule_set(request: HttpRequest, upload_id: str) -> dict[str, Any]:
     return {"ok": True, "result": editor.read_model(upload_id)}
+
+
+class ApprovalEnvelope(Schema):
+    ok: Literal[True] = True
+    result: ApprovalCheck
+
+
+@router.get(
+    "/policy-uploads/{upload_id}/approval-check",
+    response={200: ApprovalEnvelope, 403: ErrorEnvelope, 422: ErrorEnvelope},
+    auth=editor.admin,
+)
+def get_approval_check(request: HttpRequest, upload_id: str) -> dict[str, Any]:
+    """Read-only: what still blocks approval, recomputed from stored state on every call."""
+    upload, _attempt, version = editor.ready_rule_set(upload_id)
+    return {
+        "ok": True,
+        "result": approval_check(version, logic.load(version.rule_set), str(upload.pk)),
+    }

@@ -30,6 +30,11 @@ const ruleSet = (over: Record<string, unknown> = {}) => ({
   ok: true,
   result: { upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 }, ...over },
 })
+const approval = (gates: Array<Record<string, unknown>>) => ({
+  ok: true,
+  result: { upload_id: '1', version_status: 'draft', ready: gates.length === 0, gates },
+})
+const gate = (code: string, label: string, target: string, ids: string[]) => ({ code, label, count: ids.length || 1, target, ids, detail: null })
 const err = (status: number, code: string, message: string, details: unknown = null) =>
   json(status, { ok: false, error: { code, message, details } })
 
@@ -39,6 +44,7 @@ async function open(handlers: Record<string, Handler>) {
     'GET /api/auth/me': () => json(200, { username: 'u', role: 'admin' }),
     'GET /api/policy-uploads/1/source': () => json(200, source),
     'GET /api/policy-uploads/1/range-findings': () => json(200, { ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } } }),
+    'GET /api/policy-uploads/1/approval-check': () => json(200, approval([])),
     ...handlers,
   })
   const host = document.createElement('div')
@@ -792,7 +798,8 @@ describe('Rule set editor', () => {
       expect(row.get('.source').text()).toContain('page 1')
       expect(row.get('.item').text()).toContain('All of: Voltage is at least 12')
       expect(section.findAll('input[type=checkbox]')).toHaveLength(1)
-      expect(section.text()).not.toMatch(/select all|mark all|approve/i)
+      expect(section.text()).not.toMatch(/select all|mark all/i)
+      expect(section.findAll('button').some((b) => /approve/i.test(b.text()))).toBe(false)
     })
 
     it('shows the empty state when there is nothing to review', async () => {
@@ -995,4 +1002,65 @@ describe('Rule set editor', () => {
     })
   })
 
+
+  describe('approval check', () => {
+    it('lists each open gate under "Before approval" and links to the first item', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ rules: [RULE], review: { reviewed: 0, total: 1 } })),
+        'GET /api/policy-uploads/1/approval-check': () => json(200, approval([gate('not_reviewed', '1 item not reviewed', 'rule', ['r1']), gate('no_pairs', 'No brand and battery type covered', 'version', [])])),
+      })
+      await click(wrapper, 'Review')
+      const section = wrapper.get('[aria-label="Approval check"]')
+      expect(section.text()).toContain('Before approval')
+      expect(section.text()).toContain('1 item not reviewed')
+      expect(section.text()).not.toContain('Ready to approve.')
+      expect(section.findAll('button').map((b) => b.text())).toEqual(['1 item not reviewed'])
+    })
+
+    it('shows "Ready to approve." when no gate is open', async () => {
+      const { wrapper } = await open({ 'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()) })
+      await click(wrapper, 'Review')
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toBe('Ready to approve.')
+    })
+
+    it('never says ready when the check fails, and Retry reads it again', async () => {
+      let n = 0
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet()),
+        'GET /api/policy-uploads/1/approval-check': () => (n++ === 0 ? err(500, 'Transient', 'x') : json(200, approval([gate('no_rules', 'No rules yet', 'version', [])]))),
+      })
+      await click(wrapper, 'Review')
+      const section = () => wrapper.get('[aria-label="Approval check"]')
+      expect(section().text()).toContain('Approval check failed.')
+      expect(section().text()).not.toContain('Ready to approve.')
+      await section().get('button').trigger('click')
+      await flushPromises()
+      expect(section().text()).toContain('No rules yet')
+    })
+
+    it('refreshes the list after a mark without a reload', async () => {
+      let marked = false
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ rules: [RULE], review: { reviewed: 0, total: 1 } })),
+        'PUT /api/policy-uploads/1/review/r1': () => {
+          marked = true
+          return json(200, ruleSet({ rules: [{ ...RULE, reviewed: true }], review: { reviewed: 1, total: 1 } }))
+        },
+        'GET /api/policy-uploads/1/approval-check': () => json(200, approval(marked ? [] : [gate('not_reviewed', '1 item not reviewed', 'rule', ['r1'])])),
+      })
+      await click(wrapper, 'Review')
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toContain('1 item not reviewed')
+      await wrapper.get('[aria-label="Review"] input[type=checkbox]').setValue(true)
+      await flushPromises()
+      expect(wrapper.get('[aria-label="Approval check"]').text()).toBe('Ready to approve.')
+    })
+
+    it('shows no gate list for a version that is not editable', async () => {
+      const { wrapper } = await open({
+        'GET /api/policy-uploads/1/rule-set': () => json(200, ruleSet({ editable: false, version_status: 'approved' })),
+      })
+      await click(wrapper, 'Review')
+      expect(wrapper.find('[aria-label="Approval check"]').exists()).toBe(false)
+    })
+  })
 })

@@ -69,6 +69,8 @@ export type RuleView = components['schemas']['RuleOut']
 export type FactInput = components['schemas']['FactIn']
 export type RuleInput = components['schemas']['RuleIn']
 export type FindingsResult = components['schemas']['FindingsOut']
+export type ApprovalCheck = components['schemas']['ApprovalCheck']
+export type ApprovalGate = components['schemas']['Gate']
 export type Condition = RuleInput['condition']
 export type Outcome = RuleInput['outcome']
 export type FactType = FactView['type']
@@ -82,6 +84,11 @@ export const getRuleSet = (uploadId: string) =>
 export const getRangeFindings = (uploadId: string) =>
   settle<FindingsResult>(
     policiesClient.GET('/api/policy-uploads/{upload_id}/range-findings', { params: { path: at(uploadId) } }),
+  )
+
+export const getApprovalCheck = (uploadId: string) =>
+  settle<ApprovalCheck>(
+    policiesClient.GET('/api/policy-uploads/{upload_id}/approval-check', { params: { path: at(uploadId) } }),
   )
 
 export const createFact = (uploadId: string, body: FactInput, key: string) =>

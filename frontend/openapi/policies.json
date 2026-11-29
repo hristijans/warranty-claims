@@ -594,6 +594,56 @@
         }
       }
     },
+    "/api/policy-uploads/{upload_id}/approval-check": {
+      "get": {
+        "operationId": "policies_read_api_get_approval_check",
+        "summary": "Get Approval Check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read-only: what still blocks approval, recomputed from stored state on every call."
+      }
+    },
     "/api/policy-uploads/{upload_id}/facts": {
       "post": {
         "operationId": "policies_facts_api_create_fact",
@@ -3987,6 +4037,118 @@
           "value"
         ],
         "title": "TextValue",
+        "type": "object"
+      },
+      "ApprovalCheck": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "version_status": {
+            "title": "Version Status",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/Gate"
+            },
+            "title": "Gates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "version_status",
+          "ready",
+          "gates"
+        ],
+        "title": "ApprovalCheck",
+        "type": "object"
+      },
+      "ApprovalEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ApprovalCheck"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "ApprovalEnvelope",
+        "type": "object"
+      },
+      "Gate": {
+        "properties": {
+          "code": {
+            "enum": [
+              "no_rules",
+              "no_pairs",
+              "invalid_rule_set",
+              "not_reviewed",
+              "unresolved_ambiguities",
+              "unacknowledged_findings",
+              "unreachable_facts"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "target": {
+            "enum": [
+              "rule",
+              "question",
+              "fact",
+              "finding",
+              "version"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "count",
+          "target",
+          "ids"
+        ],
+        "title": "Gate",
         "type": "object"
       },
       "FactIn": {

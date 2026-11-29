@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
-import { type Clause, type FlagState, type RuleSet } from '@/api/policies'
+import { type ApprovalCheck, type ApprovalGate, type Clause, type FlagState, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
+import ApprovalGates from './ApprovalGates.vue'
 import GuidanceRow from './GuidanceRow.vue'
 import ReviewRow from './ReviewRow.vue'
 
@@ -14,10 +15,23 @@ defineProps<{
   clauses: Clause[]
   flags?: FlagState
   findingsState: 'loading' | 'ok' | 'failed'
+  approvalState: 'loading' | 'ok' | 'failed'
+  approval?: ApprovalCheck
 }>()
 const inflight = ref(0)
 const busy = (on: boolean) => (inflight.value += on ? 1 : -1)
-const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string]; changed: []; 'retry-findings': [] }>()
+const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string]; changed: []; 'retry-findings': []; 'retry-approval': []; 'show-rules': [] }>()
+
+/** Send the Admin to the first item a gate names: a row here, or the Rules tab for facts and findings. */
+async function goto(gate: ApprovalGate) {
+  const first = gate.ids[0]
+  if (gate.target === 'fact' || gate.target === 'finding') return emit('show-rules')
+  if (gate.target !== 'rule' && gate.target !== 'question') return
+  await nextTick()
+  const row = document.getElementById(`review-item-${first}`)
+  row?.scrollIntoView({ block: 'center' })
+  row?.querySelector<HTMLElement>('input, button')?.focus()
+}
 </script>
 
 <template>
@@ -32,38 +46,39 @@ const emit = defineEmits<{ updated: [ruleSet: RuleSet]; stale: [message: string]
         </template>
       </span>
     </header>
+    <ApprovalGates v-if="ruleSet.editable" :state="approvalState" :check="approval" @retry="emit('retry-approval')" @goto="goto" />
     <Banner v-if="findingsState === 'failed'" variant="warning" message="Range findings could not be checked." :action="{ label: 'Retry' }" @action="emit('retry-findings')" />
     <EmptyState v-if="!ruleSet.rules.length && !ruleSet.questions.length && !clauses.some((c) => c.guidance)" title="No rules yet." />
-    <ReviewRow
-      v-for="r in ruleSet.rules"
-      :key="r.id"
-      :upload-id="uploadId"
-      kind="rule"
-      :item="r"
-      :facts="ruleSet.facts"
-      :questions="ruleSet.questions"
-      :clauses="clauses"
-      :editable="ruleSet.editable"
-      :locked="inflight > 0"
-      @busy="busy"
-      @updated="emit('updated', $event)"
-      @stale="emit('stale', $event)"
-    />
-    <ReviewRow
-      v-for="q in ruleSet.questions"
-      :key="q.id"
-      :upload-id="uploadId"
-      kind="question"
-      :item="q"
-      :facts="ruleSet.facts"
-      :questions="ruleSet.questions"
-      :clauses="clauses"
-      :editable="ruleSet.editable"
-      :locked="inflight > 0"
-      @busy="busy"
-      @updated="emit('updated', $event)"
-      @stale="emit('stale', $event)"
-    />
+    <div v-for="r in ruleSet.rules" :id="`review-item-${r.id}`" :key="r.id">
+      <ReviewRow
+        :upload-id="uploadId"
+        kind="rule"
+        :item="r"
+        :facts="ruleSet.facts"
+        :questions="ruleSet.questions"
+        :clauses="clauses"
+        :editable="ruleSet.editable"
+        :locked="inflight > 0"
+        @busy="busy"
+        @updated="emit('updated', $event)"
+        @stale="emit('stale', $event)"
+      />
+    </div>
+    <div v-for="q in ruleSet.questions" :id="`review-item-${q.id}`" :key="q.id">
+      <ReviewRow
+        :upload-id="uploadId"
+        kind="question"
+        :item="q"
+        :facts="ruleSet.facts"
+        :questions="ruleSet.questions"
+        :clauses="clauses"
+        :editable="ruleSet.editable"
+        :locked="inflight > 0"
+        @busy="busy"
+        @updated="emit('updated', $event)"
+        @stale="emit('stale', $event)"
+      />
+    </div>
     <GuidanceRow
       v-for="c in clauses.filter((x) => x.guidance)"
       :key="`g-${c.id}`"

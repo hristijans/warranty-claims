@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/approval-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Approval Check
+         * @description Read-only: what still blocks approval, recomputed from stored state on every call.
+         */
+        get: operations["policies_read_api_get_approval_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy-uploads/{upload_id}/facts": {
         parameters: {
             query?: never;
@@ -966,6 +986,48 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** ApprovalCheck */
+        ApprovalCheck: {
+            /** Upload Id */
+            upload_id: string;
+            /** Version Status */
+            version_status: string;
+            /** Ready */
+            ready: boolean;
+            /** Gates */
+            gates: components["schemas"]["Gate"][];
+        };
+        /** ApprovalEnvelope */
+        ApprovalEnvelope: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["ApprovalCheck"];
+        };
+        /** Gate */
+        Gate: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "no_rules" | "no_pairs" | "invalid_rule_set" | "not_reviewed" | "unresolved_ambiguities" | "unacknowledged_findings" | "unreachable_facts";
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "rule" | "question" | "fact" | "finding" | "version";
+            /** Ids */
+            ids: string[];
+            /** Detail */
+            detail?: string | null;
+        };
         /** FactIn */
         FactIn: {
             /** Name */
@@ -1521,6 +1583,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_read_api_get_approval_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalEnvelope"];
                 };
             };
             /** @description Forbidden */
