@@ -30,6 +30,10 @@ describe('PolicySourceView in a real browser', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
+        if (new URL(req.url).pathname.endsWith('/approval-check')) {
+          const ac = { upload_id: '1', version_status: 'draft', ready: true, gates: [], rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0', question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false }
+          return new Response(JSON.stringify({ ok: true, result: ac }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
         if (new URL(req.url).pathname.endsWith('/range-findings')) {
           return new Response(JSON.stringify({ ok: true, result: { upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } } }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
@@ -38,7 +42,7 @@ describe('PolicySourceView in a real browser', () => {
           return new Response(JSON.stringify({ ok: true, result: rs }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         if (req.method === 'POST') body = await req.json()
-        const result = { document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } }
+        const result = { document_id: '5', editable: true, clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } }
         return new Response(JSON.stringify({ ok: true, result }), { status: 200, headers: { 'content-type': 'application/json' } })
       }),
     )

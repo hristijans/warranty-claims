@@ -37,6 +37,8 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
+        if (path.endsWith('/approval-check')) return reply({ upload_id: '1', version_status: 'draft', ready: true, gates: [], rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0', question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false })
+        if (path.endsWith('/guidance') && req.method === 'GET') return reply({ upload_id: '1', guidance: [] })
         if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts, rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
@@ -71,6 +73,8 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
+        if (path.endsWith('/approval-check')) return reply({ upload_id: '1', version_status: 'draft', ready: true, gates: [], rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0', question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false })
+        if (path.endsWith('/guidance') && req.method === 'GET') return reply({ upload_id: '1', guidance: [] })
         if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
         return reply({ document_id: '5', clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
@@ -102,6 +106,8 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
+        if (path.endsWith('/approval-check')) return reply({ upload_id: '1', version_status: 'draft', ready: true, gates: [], rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0', question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false })
+        if (path.endsWith('/guidance') && req.method === 'GET') return reply({ upload_id: '1', guidance: [] })
         if (path.endsWith('/range-findings')) return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [], findings: [], clear: true } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [], questions: [], review: { reviewed: 0, total: 0 } })
         return reply({ document_id: '5', editable: true, clauses, upload: { id: '1', brand: { id: '1', name: 'Yuasa' }, battery_types: [{ id: '1', name: 'N40' }], status: 'ready_for_review' } })
@@ -142,6 +148,8 @@ describe('Rule set editor in a real browser', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const path = new URL(req.url).pathname
+        if (path.endsWith('/approval-check')) return reply({ upload_id: '1', version_status: 'draft', ready: true, gates: [], rule_set_hash: 'a'.repeat(64), coverage_token: '1/1:0', question_diffs: [], brand: 'Yuasa', battery_types: ['N40'], replaces_active: false })
+        if (path.endsWith('/guidance') && req.method === 'GET') return reply({ upload_id: '1', guidance: [] })
         if (path.endsWith('/range-findings'))
           return reply({ upload_id: '1', findings: [], not_fully_analyzed: [], flags: { ambiguities: [{ flag_id: '1', item_id: 'r1', kind: 'rule', note }], findings: [], clear: false } })
         if (path.endsWith('/rule-set')) return reply({ upload_id: '1', version_id: '9', version_status: 'draft', editable: true, facts: [], rules: [rule], questions: [], review: { reviewed: 0, total: 1 } })
