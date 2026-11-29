@@ -182,7 +182,7 @@ describe('PolicySourceView', () => {
     })
 
     it('offers no Save draft on a version that is not editable', async () => {
-      const { wrapper } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, withVersion([A], 'approved', false)) })
+      const { wrapper } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, withVersion([A], 'approved', false)) }, '/policies/1?clause=11')
       expect(button(wrapper, 'Save draft')).toBeUndefined()
       expect(wrapper.get('.status-badge').text()).toBe('Active')
     })
@@ -346,7 +346,7 @@ describe('PolicySourceView', () => {
       const { wrapper } = await open({ 'GET /api/policy-uploads/1/source': () => json(200, locked) })
       await wrapper.findAll('.clause-head')[1]!.trigger('click')
       expect(button(wrapper, 'Keep as guidance')).toBeUndefined()
-      expect(button(wrapper, 'Split here')).toBeTruthy()
+      expect(button(wrapper, 'Split here')).toBeUndefined()
     })
 
     it('shows the failure banner when keeping is refused', async () => {
@@ -361,4 +361,17 @@ describe('PolicySourceView', () => {
     })
   })
 
+
+  it('sends an approved version to the read-only view, unless a clause link was followed', async () => {
+    const approved = () => json(200, withVersion([A, B], 'approved', false))
+    const first = await open({ 'GET /api/policy-uploads/1/source': approved, 'GET /api/policy-uploads/1/version-view': () => json(500, {}) })
+    await vi.waitFor(() => expect(first.router.currentRoute.value.path).toBe('/policies/1/view'))
+    const second = await open({ 'GET /api/policy-uploads/1/source': approved }, '/policies/1?clause=12')
+    await flushPromises()
+    expect(second.router.currentRoute.value.path).toBe('/policies/1')
+    await second.wrapper.findAll('.clause-text')[1]!.trigger('click')
+    await flushPromises()
+    expect(button(second.wrapper, 'Split here')).toBeUndefined()
+    expect(button(second.wrapper, 'Merge with next')).toBeUndefined()
+  })
 })

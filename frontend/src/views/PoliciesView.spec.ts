@@ -244,17 +244,17 @@ describe('PoliciesView', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/policies/2'))
   })
 
-  it('labels approved and archived versions and does not open them', async () => {
+  it('labels approved and archived versions and opens each in the read-only view', async () => {
     const { wrapper, router } = await open({
       'GET /api/policy-uploads': list(
-        upload('1', 'ready_for_review', { version_status: 'approved', openable: false }),
-        upload('2', 'ready_for_review', { version_status: 'archived', openable: false }),
+        upload('1', 'ready_for_review', { version_status: 'approved' }),
+        upload('2', 'ready_for_review', { version_status: 'archived' }),
       ),
+      'GET /api/policy-uploads/1/version-view': () => json(500, { ok: false, error: { code: 'Transient', message: 'x', details: null } }),
     })
     expect(wrapper.findAll('tbody .status-badge').map((b) => b.text()).sort()).toEqual(['Active', 'Archived'])
     await wrapper.findAll('tbody tr')[0]!.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/policies')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toMatch(/^\/policies\/[12]\/view$/))
   })
 
   it('opens a ready row and ignores ingesting and failed rows', async () => {

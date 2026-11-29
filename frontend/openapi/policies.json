@@ -2405,6 +2405,56 @@
           "required": true
         }
       }
+    },
+    "/api/policy-uploads/{upload_id}/version-view": {
+      "get": {
+        "operationId": "policies_version_view_api_get_version_view",
+        "summary": "Get Version View",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read-only. Rules and Questions come from the stored Rule Set, which is frozen on approval."
+      }
     }
   },
   "components": {
@@ -4864,6 +4914,203 @@
           "coverage_token"
         ],
         "title": "ApproveIn",
+        "type": "object"
+      },
+      "HistoryItem": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "upload_id",
+          "status",
+          "approved_by",
+          "approved_at",
+          "created_at",
+          "current"
+        ],
+        "title": "HistoryItem",
+        "type": "object"
+      },
+      "Replacement": {
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          }
+        },
+        "required": [
+          "upload_id",
+          "approved_by",
+          "approved_at"
+        ],
+        "title": "Replacement",
+        "type": "object"
+      },
+      "VersionEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/VersionView"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "VersionEnvelope",
+        "type": "object"
+      },
+      "VersionView": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "battery_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Battery Types",
+            "type": "array"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Replacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "content": {
+            "$ref": "#/components/schemas/RuleSetOut"
+          }
+        },
+        "required": [
+          "status",
+          "brand",
+          "battery_types",
+          "approved_by",
+          "approved_at",
+          "replaced_by",
+          "archived_at",
+          "history",
+          "content"
+        ],
+        "title": "VersionView",
         "type": "object"
       }
     }

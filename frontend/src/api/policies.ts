@@ -241,3 +241,12 @@ export const approveVersion = (uploadId: string, body: ApproveInput, key: string
       params: { path: at(uploadId), header: header(key) },
     }),
   )
+
+export type VersionView = components['schemas']['VersionView']
+export type GuidanceItem = components['schemas']['GuidanceOut']
+export const getVersionView = (uploadId: string) =>
+  settle<VersionView>(policiesClient.GET('/api/policy-uploads/{upload_id}/version-view', { params: { path: at(uploadId) } }))
+export const listGuidance = (uploadId: string) =>
+  settle<components['schemas']['GuidanceList']>(
+    policiesClient.GET('/api/policy-uploads/{upload_id}/guidance', { params: { path: at(uploadId) } }),
+  )

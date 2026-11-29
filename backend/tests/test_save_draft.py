@@ -96,14 +96,16 @@ def test_the_upload_list_and_source_carry_the_version_status(ctx: Ctx) -> None:
 
 
 @pytest.mark.parametrize("status", [VersionStatus.APPROVED, VersionStatus.ARCHIVED])
-def test_approved_and_archived_are_not_openable_and_refuse_whatever_was_expected(
+def test_approved_and_archived_open_read_only_and_refuse_whatever_was_expected(
     ctx: Ctx, status: str
 ) -> None:
     version = PolicyVersion.objects.get(upload=ctx.upload)
     version.status = status
     version.save()
     row = ctx.client.get("/api/policy-uploads").json()["result"][0]
-    assert row["version_status"] == status and row["openable"] is False
+    assert (
+        row["version_status"] == status and row["openable"] is True
+    )  # opens the read-only view (3.7)
     assert _save(ctx.client, ctx, "draft").status_code == 422
 
 

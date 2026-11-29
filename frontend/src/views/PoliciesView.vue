@@ -94,7 +94,10 @@ const label = (status: string, version?: string | null): PolicyStatus =>
 const goUpload = () => router.push('/policies/upload')
 // Only a policy that finished extracting can be opened.
 const open = (id: string) => {
-  if (uploads.value.find((u) => u.id === id)?.openable) void router.push(`/policies/${id}`)
+  const row = uploads.value.find((u) => u.id === id)
+  if (!row?.openable) return
+  const settled = row.version_status === 'approved' || row.version_status === 'archived'
+  void router.push(settled ? `/policies/${id}/view` : `/policies/${id}`)
 }
 
 // Upload the file again, for a failed row. The failed attempt stays in the history.

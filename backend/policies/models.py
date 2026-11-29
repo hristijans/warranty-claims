@@ -103,6 +103,11 @@ class PolicyVersion(models.Model):
     rule_set = models.JSONField()
     approved_by = models.CharField(max_length=64, blank=True, default="")
     approved_at = models.DateTimeField(null=True, blank=True)
+    # The approval that retired this version, so an archived version can say what replaced it.
+    archived_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replaced"
+    )
+    archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
 

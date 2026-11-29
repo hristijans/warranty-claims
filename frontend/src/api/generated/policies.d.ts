@@ -441,6 +441,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/version-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Version View
+         * @description Read-only. Rules and Questions come from the stored Rule Set, which is frozen on approval.
+         */
+        get: operations["policies_version_view_api_get_version_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1227,6 +1247,62 @@ export interface components {
             rule_set_hash: string;
             /** Coverage Token */
             coverage_token: string;
+        };
+        /** HistoryItem */
+        HistoryItem: {
+            /** Upload Id */
+            upload_id: string;
+            /** Status */
+            status: string;
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current */
+            current: boolean;
+        };
+        /** Replacement */
+        Replacement: {
+            /** Upload Id */
+            upload_id: string;
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved At */
+            approved_at: string | null;
+        };
+        /** VersionEnvelope */
+        VersionEnvelope: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["VersionView"];
+        };
+        /** VersionView */
+        VersionView: {
+            /** Status */
+            status: string;
+            /** Brand */
+            brand: string;
+            /** Battery Types */
+            battery_types: string[];
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved At */
+            approved_at: string | null;
+            replaced_by: components["schemas"]["Replacement"] | null;
+            /** Archived At */
+            archived_at: string | null;
+            /** History */
+            history: components["schemas"]["HistoryItem"][];
+            content: components["schemas"]["RuleSetOut"];
         };
     };
     responses: never;
@@ -2762,6 +2838,46 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_version_view_api_get_version_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

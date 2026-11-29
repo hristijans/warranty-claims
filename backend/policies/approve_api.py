@@ -92,7 +92,9 @@ def approve(
         for old in PolicyVersion.objects.select_for_update().filter(pk__in=previous).order_by("pk"):
             if not PolicyCoverage.objects.filter(version=old).exists():
                 old.status = VersionStatus.ARCHIVED
-                old.save(update_fields=["status"])
+                old.archived_by = version
+                old.archived_at = now
+                old.save(update_fields=["status", "archived_by", "archived_at"])
                 archived.append(old.pk)
 
         before = version.status

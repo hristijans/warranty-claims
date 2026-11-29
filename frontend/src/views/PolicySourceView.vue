@@ -27,6 +27,11 @@ async function load() {
   const res = await getSource(uploadId)
   if (res.ok) {
     source.value = res.result
+    const status = res.result.upload.version_status
+    if ((status === 'approved' || status === 'archived') && typeof route.query.clause !== 'string') {
+      void router.replace(`/policies/${uploadId}/view`)
+      return
+    }
     const wanted = typeof route.query.clause === 'string' ? route.query.clause : undefined
     if (wanted) await select(wanted)
   } else if (res.error.message.includes('HTTP 404')) {
@@ -234,6 +239,7 @@ function merge() {
               >{{ c.text }}</p>
               <div v-if="c.id === selectedId" class="tools">
                 <Button
+                  v-if="source?.editable"
                   label="Split here"
                   severity="secondary"
                   size="small"
@@ -241,7 +247,7 @@ function merge() {
                   @mousedown.prevent
                   @click="split"
                 />
-                <Button label="Merge with next" severity="secondary" size="small" :disabled="busy || !hasNext" @click="merge" />
+                <Button v-if="source?.editable" label="Merge with next" severity="secondary" size="small" :disabled="busy || !hasNext" @click="merge" />
                 <Button v-if="!c.guidance && source?.editable" label="Keep as guidance" severity="secondary" size="small" :disabled="busy" @click="keep" />
                 <ul v-if="c.linked.length" class="linked" aria-label="Linked rules, questions and guidance">
                   <li v-for="l in c.linked" :key="`${l.kind}-${l.id}`">{{ l.kind === 'guidance' ? 'Guidance' : `${l.kind === 'rule' ? 'Rule' : 'Question'} ${l.id}` }}</li>

@@ -10,7 +10,6 @@ from .models import (
     PolicyVersion,
     UploadAttempt,
     UploadStatus,
-    VersionStatus,
 )
 
 
@@ -89,8 +88,7 @@ def _upload_out(upload: PolicyUpload) -> UploadOut:
         status=upload.status,
         failure_reason=reason,
         failure_message=message,
-        openable=upload.status == UploadStatus.READY_FOR_REVIEW
-        and version_status in (VersionStatus.DRAFT, VersionStatus.IN_REVIEW),
+        openable=upload.status == UploadStatus.READY_FOR_REVIEW and version_status is not None,
         version_status=version_status,
         created_at=upload.created_at.isoformat(),
         attempts=[_attempt_out(a) for a in attempts],
