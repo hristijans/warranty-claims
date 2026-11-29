@@ -108,3 +108,78 @@ class Inspection(models.Model):
 
     def __str__(self) -> str:
         return f"{self.claim_id} attempt {self.number}"
+
+
+class ProposalSource(models.TextChoices):
+    FORM = "form", "Form"
+    CHAT = "chat", "Chat"
+
+
+class Proposal(models.Model):
+    """A candidate Answer. The form creates and confirms it in one step; chat will not."""
+
+    inspection = models.ForeignKey(Inspection, on_delete=models.CASCADE, related_name="proposals")
+    question_id = models.CharField(max_length=100)
+    fact_id = models.CharField(max_length=100)
+    value = models.JSONField()
+    source = models.CharField(max_length=10, choices=ProposalSource.choices)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"proposal {self.pk}"
+
+
+class Answer(models.Model):
+    """A confirmed Answer. It is never overwritten: an edit adds a new one that supersedes it."""
+
+    inspection = models.ForeignKey(Inspection, on_delete=models.CASCADE, related_name="answers")
+    proposal = models.OneToOneField(Proposal, on_delete=models.PROTECT, related_name="answer")
+    question_id = models.CharField(max_length=100)
+    fact_id = models.CharField(max_length=100)
+    value = models.JSONField()  # bool, or a decimal as a string
+    seq = models.PositiveIntegerField()  # the inspection's answer_seq once this was saved
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["seq"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inspection", "fact_id"],
+                condition=models.Q(superseded_at__isnull=True),
+                name="answer_one_current_per_fact",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"answer {self.pk}"
+
+
+class Evaluation(models.Model):
+    """What the engine returned for one answer_seq. At most one is current per inspection."""
+
+    inspection = models.ForeignKey(Inspection, on_delete=models.CASCADE, related_name="evaluations")
+    claim = models.ForeignKey(Claim, on_delete=models.CASCADE, related_name="+")
+    answer_seq = models.PositiveIntegerField()
+    policy_version = models.ForeignKey(PolicyVersion, on_delete=models.PROTECT, related_name="+")
+    engine_version = models.CharField(max_length=20)
+    as_of = models.DateField()
+    kind = models.CharField(max_length=20)  # next_question, recommendation or escalation
+    outcome = models.CharField(max_length=20, blank=True, default="")
+    clause = models.JSONField(null=True, blank=True)
+    detail = models.JSONField(default=dict)  # rule ids, reason, question id
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inspection"],
+                condition=models.Q(superseded_at__isnull=True),
+                name="evaluation_one_current",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"evaluation {self.pk}"

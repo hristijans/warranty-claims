@@ -8,6 +8,7 @@ import Button from 'primevue/button'
 
 import ClaimDelete from '@/components/ClaimDelete.vue'
 import ClaimPhoto from '@/components/ClaimPhoto.vue'
+import QuestionsPanel from '@/components/QuestionsPanel.vue'
 import InspectionStart from '@/components/InspectionStart.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
@@ -92,7 +93,12 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
             <button type="button" role="tab" aria-selected="true" class="tab active">Questions</button>
             <button type="button" role="tab" aria-selected="false" class="tab" disabled>Chat</button>
           </div>
-          <p v-if="working" class="muted">{{ working.label }} is open. Questions appear here.</p>
+          <QuestionsPanel
+            v-if="working"
+            :key="working.id"
+            :inspection-id="working.id"
+            @answered="(n) => { if (working) working.answered = n }"
+          />
           <InspectionStart
             v-if="canStart"
             :claim-id="claim.id"

@@ -1,0 +1,132 @@
+"""Answering: turn stored answers into engine input, validate a value, persist an evaluation."""
+
+import re
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from django.utils import timezone
+
+from commands.errors import validation_error
+from commands.rulesets import load_rule_set
+from engine import (
+    Decision,
+    Escalation,
+    Fact,
+    FactType,
+    NextQuestion,
+    Question,
+    Recommendation,
+    RuleSet,
+    evaluate,
+)
+
+from .models import Answer, Claim, Evaluation, Inspection
+
+SUPPORTED = {FactType.BOOLEAN, FactType.NUMBER}
+_DECIMAL = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?", re.ASCII)
+
+
+def rule_set_of(claim: Claim) -> RuleSet:
+    return load_rule_set(claim.policy_version.rule_set)
+
+
+def current_answers(inspection: Inspection) -> list[Answer]:
+    return list(inspection.answers.filter(superseded_at__isnull=True).order_by("seq"))
+
+
+def engine_value(fact: Fact, stored: Any) -> Any:
+    if fact.type is FactType.NUMBER:
+        return Decimal(stored)
+    return stored
+
+
+def engine_answers(rule_set: RuleSet, answers: list[Answer]) -> dict[str, Any]:
+    facts = {f.id: f for f in rule_set.facts}
+    return {
+        a.fact_id: engine_value(facts[a.fact_id], a.value) for a in answers if a.fact_id in facts
+    }
+
+
+def decide(claim: Claim, rule_set: RuleSet, answers: list[Answer]) -> Decision:
+    return evaluate(rule_set, engine_answers(rule_set, answers), claim.as_of_date)
+
+
+def _bound(value: Decimal | None) -> str:
+    return "" if value is None else str(value)
+
+
+def range_message(fact: Fact) -> str:
+    unit = f" {fact.unit}" if fact.unit else ""
+    interval = fact.valid_range
+    assert interval is not None
+    low, high = _bound(interval.lower), _bound(interval.upper)
+    if low and high:
+        return f"Enter a value between {low} and {high}{unit}."
+    if low:
+        return f"Enter a value above {low}{unit}."
+    return f"Enter a value below {high}{unit}."
+
+
+def clean_value(fact: Fact, raw: Any) -> Any:
+    """The value to store, or a Validation error naming the field. Code decides, never the UI."""
+    if fact.type is FactType.BOOLEAN:
+        if not isinstance(raw, bool):
+            raise validation_error("Choose Yes or No.", "value")
+        return raw
+    if fact.type is FactType.NUMBER:
+        text = raw.strip() if isinstance(raw, str) else ""
+        if not _DECIMAL.fullmatch(text):
+            raise validation_error(range_message(fact), "value")
+        try:
+            number = Decimal(text)
+        except InvalidOperation:
+            raise validation_error(range_message(fact), "value") from None
+        if fact.valid_range is None or not fact.valid_range.contains(number):
+            raise validation_error(range_message(fact), "value")
+        return str(number)
+    raise validation_error("This kind of question cannot be answered here yet.", "value")
+
+
+def persist_evaluation(
+    inspection: Inspection, claim: Claim, decision: Decision, answer_seq: int
+) -> Evaluation:
+    Evaluation.objects.filter(inspection=inspection, superseded_at__isnull=True).update(
+        superseded_at=timezone.now()
+    )
+    kind, outcome = "", ""
+    clause: dict[str, Any] | None = None
+    detail: dict[str, Any] = {}
+    if isinstance(decision, NextQuestion):
+        kind, detail = "next_question", {"question_id": decision.question_id}
+    elif isinstance(decision, Recommendation):
+        kind, outcome = "recommendation", str(decision.outcome)
+        clause = decision.source_clause.model_dump(mode="json")
+        detail = {
+            "deciding_rule_id": decision.deciding_rule_id,
+            "matching_rule_ids": list(decision.matching_rule_ids),
+        }
+    else:
+        assert isinstance(decision, Escalation)
+        kind = "escalation"
+        detail = {
+            "reason": str(decision.reason),
+            "rule_ids": list(decision.rule_ids),
+            "fact_ids": list(decision.fact_ids),
+        }
+    made: Evaluation = Evaluation.objects.create(
+        inspection=inspection,
+        claim=claim,
+        answer_seq=answer_seq,
+        policy_version_id=claim.policy_version_id,
+        engine_version=decision.engine_version,
+        as_of=decision.as_of,
+        kind=kind,
+        outcome=outcome,
+        clause=clause,
+        detail=detail,
+    )
+    return made
+
+
+def question_of(rule_set: RuleSet, question_id: str) -> Question | None:
+    return next((q for q in rule_set.questions if q.id == question_id), None)

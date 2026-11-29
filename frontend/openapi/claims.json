@@ -698,6 +698,120 @@
           "required": true
         }
       }
+    },
+    "/api/inspections/{inspection_id}/state": {
+      "get": {
+        "operationId": "claims_answer_api_inspection_state",
+        "summary": "Inspection State",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "schema": {
+              "title": "Inspection Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inspections/{inspection_id}/answers": {
+      "post": {
+        "operationId": "claims_answer_api_submit_answer",
+        "summary": "Submit Answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "schema": {
+              "title": "Inspection Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -1400,6 +1514,231 @@
           }
         },
         "title": "StartIn",
+        "type": "object"
+      },
+      "AnsweredOut": {
+        "properties": {
+          "answer_id": {
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "boolean",
+              "number",
+              "date",
+              "text",
+              "choice",
+              "multi_choice",
+              "file"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "answer_id",
+          "question_id",
+          "text",
+          "type",
+          "value",
+          "unit"
+        ],
+        "title": "AnsweredOut",
+        "type": "object"
+      },
+      "QuestionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "boolean",
+              "number",
+              "date",
+              "text",
+              "choice",
+              "multi_choice",
+              "file"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "type",
+          "unit",
+          "help",
+          "options"
+        ],
+        "title": "QuestionOut",
+        "type": "object"
+      },
+      "StateEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/StateOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "StateEnvelope",
+        "type": "object"
+      },
+      "StateOut": {
+        "properties": {
+          "inspection_id": {
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "answer_seq": {
+            "title": "Answer Seq",
+            "type": "integer"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "answered": {
+            "items": {
+              "$ref": "#/components/schemas/AnsweredOut"
+            },
+            "title": "Answered",
+            "type": "array"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inspection_id",
+          "claim_id",
+          "answer_seq",
+          "editable",
+          "answered",
+          "current",
+          "done"
+        ],
+        "title": "StateOut",
+        "type": "object"
+      },
+      "AnswerIn": {
+        "properties": {
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "expected_answer_seq": {
+            "title": "Expected Answer Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question_id",
+          "value",
+          "expected_answer_seq"
+        ],
+        "title": "AnswerIn",
         "type": "object"
       }
     }

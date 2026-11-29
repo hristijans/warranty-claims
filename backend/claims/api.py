@@ -380,3 +380,7 @@ api.add_router("", photo_router)
 from .inspection_api import router as inspection_router  # noqa: E402
 
 api.add_router("", inspection_router)
+
+from .answer_api import router as answer_router  # noqa: E402
+
+api.add_router("", answer_router)

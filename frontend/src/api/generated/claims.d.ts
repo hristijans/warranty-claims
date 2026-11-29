@@ -190,6 +190,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inspections/{inspection_id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspection State */
+        get: operations["claims_answer_api_inspection_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inspections/{inspection_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Answer */
+        post: operations["claims_answer_api_submit_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -483,6 +517,76 @@ export interface components {
              * @enum {string}
              */
             mode: "form" | "chat";
+        };
+        /** AnsweredOut */
+        AnsweredOut: {
+            /** Answer Id */
+            answer_id: string;
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "boolean" | "number" | "date" | "text" | "choice" | "multi_choice" | "file";
+            /** Value */
+            value: boolean | string;
+            /** Unit */
+            unit: string | null;
+        };
+        /** QuestionOut */
+        QuestionOut: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "boolean" | "number" | "date" | "text" | "choice" | "multi_choice" | "file";
+            /** Unit */
+            unit: string | null;
+            /** Help */
+            help: string | null;
+            /** Options */
+            options: string[];
+        };
+        /** StateEnvelope */
+        StateEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["StateOut"];
+        };
+        /** StateOut */
+        StateOut: {
+            /** Inspection Id */
+            inspection_id: string;
+            /** Claim Id */
+            claim_id: string;
+            /** Answer Seq */
+            answer_seq: number;
+            /** Editable */
+            editable: boolean;
+            /** Answered */
+            answered: components["schemas"]["AnsweredOut"][];
+            current: components["schemas"]["QuestionOut"] | null;
+            /** Done */
+            done: boolean;
+        };
+        /** AnswerIn */
+        AnswerIn: {
+            /** Question Id */
+            question_id: string;
+            /** Value */
+            value: boolean | string;
+            /** Expected Answer Seq */
+            expected_answer_seq: number;
         };
     };
     responses: never;
@@ -924,6 +1028,83 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_answer_api_inspection_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateEnvelope"];
+                };
+            };
+        };
+    };
+    claims_answer_api_submit_answer: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

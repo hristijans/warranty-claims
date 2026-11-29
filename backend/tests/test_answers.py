@@ -1,0 +1,247 @@
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+
+from claims.models import Answer, Claim, Evaluation, Inspection
+from commands.models import AuditEntry, IdempotencyRecord
+from customers.models import Customer
+from engine import (
+    And,
+    BooleanValue,
+    Comparison,
+    Fact,
+    FactType,
+    InRange,
+    Interval,
+    Not,
+    Outcome,
+    Question,
+    Rule,
+    RuleSet,
+    SourceClause,
+)
+from policies.models import PolicyVersion
+from tests.test_approve import ctx  # noqa: F401
+from tests.test_claims import _tech, customer  # noqa: F401
+from tests.test_clauses import admin  # noqa: F401
+from tests.test_inspections import _claim, _start
+from tests.test_rules_authoring import Ctx
+
+pytestmark = pytest.mark.django_db
+# ruff: noqa: F811
+
+D = Decimal
+CLAUSE = SourceClause(document_id="d", char_start=0, char_end=10)
+
+
+def _interval(lo: str, hi: str, *, hi_closed: bool = True) -> Interval:
+    return Interval(lower=D(lo), upper=D(hi), lower_closed=True, upper_closed=hi_closed)
+
+
+def _rule_set() -> RuleSet:
+    swollen = Comparison(fact_id="swollen", op="eq", value=BooleanValue(value=True))
+    no = Not(operand=swollen)
+    return RuleSet(
+        facts=(
+            Fact(id="swollen", name="Swollen", type=FactType.BOOLEAN),
+            Fact(
+                id="volts",
+                name="Voltage",
+                type=FactType.NUMBER,
+                unit="V",
+                valid_range=_interval("10.0", "16.0"),
+            ),
+        ),
+        questions=(
+            Question(
+                id="q1",
+                fact_id="swollen",
+                text="Is the case swollen?",
+                order=1,
+                source_clause=CLAUSE,
+            ),
+            Question(
+                id="q2",
+                fact_id="volts",
+                text="Resting voltage?",
+                order=2,
+                trigger=no,
+                source_clause=CLAUSE,
+            ),
+        ),
+        rules=(
+            Rule(id="r1", condition=swollen, outcome=Outcome.REPLACE, source_clause=CLAUSE),
+            Rule(
+                id="r2",
+                condition=And(
+                    operands=(
+                        no,
+                        InRange(
+                            fact_id="volts", interval=_interval("10.0", "12.0", hi_closed=False)
+                        ),
+                    )
+                ),
+                outcome=Outcome.REPAIR,
+                source_clause=CLAUSE,
+            ),
+            Rule(
+                id="r3",
+                condition=And(
+                    operands=(no, InRange(fact_id="volts", interval=_interval("12.0", "16.0")))
+                ),
+                outcome=Outcome.REJECT,
+                source_clause=CLAUSE,
+            ),
+        ),
+    )
+
+
+def _setup(ctx: Ctx, customer: Customer) -> tuple[Client, str]:
+    tech = _tech("t1")
+    claim = _claim(ctx, customer, tech)
+    version = PolicyVersion.objects.get(pk=Claim.objects.get().policy_version_id)
+    version.rule_set = _rule_set().model_dump(mode="json")
+    version.save()
+    inspection = _start(tech, claim).json()["result"]["id"]
+    return tech, str(inspection)
+
+
+def _answer(
+    client: Client, inspection: str, question: str, value: Any, seq: int, key: str = "k"
+) -> Any:
+    return client.post(
+        f"/api/inspections/{inspection}/answers",
+        {"question_id": question, "value": value, "expected_answer_seq": seq},
+        content_type="application/json",
+        headers={"Idempotency-Key": key},
+    )
+
+
+def _state(client: Client, inspection: str) -> dict[str, Any]:
+    result: dict[str, Any] = client.get(f"/api/inspections/{inspection}/state").json()["result"]
+    return result
+
+
+def test_state_starts_at_the_first_question(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    state = _state(tech, ins)
+    assert (state["answer_seq"], state["answered"], state["done"], state["editable"]) == (
+        0,
+        [],
+        False,
+        True,
+    )
+    assert state["current"]["id"] == "q1" and state["current"]["type"] == "boolean"
+
+
+def test_yes_no_then_number_walks_to_done_and_hides_the_outcome(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _setup(ctx, customer)
+    first = _answer(tech, ins, "q1", False, 0, "a")
+    assert first.status_code == 200, first.content
+    state = first.json()["result"]
+    assert state["answer_seq"] == 1 and state["current"]["id"] == "q2"
+    assert state["current"]["unit"] == "V"
+    assert state["current"]["help"] == "Enter a value between 10.0 and 16.0 V."
+    assert [(a["question_id"], a["value"]) for a in state["answered"]] == [("q1", False)]
+    evaluation = Evaluation.objects.get(superseded_at__isnull=True)
+    assert (evaluation.kind, evaluation.answer_seq) == ("next_question", 1)
+
+    last = _answer(tech, ins, "q2", " 12.5 ", 1, "b").json()["result"]
+    assert last["done"] is True and last["current"] is None and last["answer_seq"] == 2
+    assert [a["value"] for a in last["answered"]] == [False, "12.5"]
+    current = Evaluation.objects.get(superseded_at__isnull=True)
+    assert (current.kind, current.outcome, current.answer_seq) == ("recommendation", "reject", 2)
+    assert current.clause == CLAUSE.model_dump(mode="json")
+    assert (
+        Evaluation.objects.count() == 2
+        and current.policy_version_id == Claim.objects.get().policy_version_id
+    )
+    assert "reject" not in str(last) and "outcome" not in last
+    assert Claim.objects.get().status == "gathering_evidence"
+    assert Inspection.objects.get().answer_seq == 2
+
+
+def test_a_yes_answer_can_finish_straight_away(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    state = _answer(tech, ins, "q1", True, 0).json()["result"]
+    assert state["done"] is True
+    assert Evaluation.objects.get(superseded_at__isnull=True).outcome == "replace"
+
+
+@pytest.mark.parametrize("text", ["abc", "", "1e2", "9.9", "16.1", "12,5", "0x10", " ", "--1"])
+def test_bad_numbers_are_refused_inline_and_nothing_is_saved(
+    ctx: Ctx, customer: Customer, text: str
+) -> None:
+    tech, ins = _setup(ctx, customer)
+    _answer(tech, ins, "q1", False, 0, "a")
+    response = _answer(tech, ins, "q2", text, 1, "b")
+    assert response.status_code == 422
+    detail = response.json()["error"]["details"][0]
+    assert detail == {"field": "value", "message": "Enter a value between 10.0 and 16.0 V."}
+    assert Answer.objects.count() == 1 and Inspection.objects.get().answer_seq == 1
+
+
+def test_wrong_value_types_are_refused(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    assert _answer(tech, ins, "q1", "yes", 0).status_code == 422
+    _answer(tech, ins, "q1", False, 0, "a")
+    assert _answer(tech, ins, "q2", True, 1, "b").status_code == 422
+    assert Answer.objects.count() == 1
+
+
+def test_stale_sequence_and_not_the_current_question(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    stale = _answer(tech, ins, "q1", True, 5)
+    assert (stale.status_code, stale.json()["error"]["code"]) == (409, "StaleClaimState")
+    ahead = _answer(tech, ins, "q2", "12", 0)
+    assert (ahead.status_code, ahead.json()["error"]["code"]) == (409, "NotAskable")
+    assert Answer.objects.count() == 0
+
+
+def test_closed_and_deleted_inspections_fail_without_writing(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    Claim.objects.update(status="awaiting_admin_decision")
+    closed = _answer(tech, ins, "q1", True, 0, "a")
+    assert closed.json()["error"]["code"] == "InspectionClosed"
+    Claim.objects.update(status="gathering_evidence")
+    Inspection.objects.update(deleted_at=timezone.now())
+    gone = _answer(tech, ins, "q1", True, 0, "b")
+    assert gone.json()["error"]["code"] == "InspectionDeleted"
+    assert Answer.objects.count() == 0 and Inspection.objects.get().answer_seq == 0
+
+
+def test_replay_saves_one_answer_and_one_audit_row_without_the_value(
+    ctx: Ctx, customer: Customer
+) -> None:
+    tech, ins = _setup(ctx, customer)
+    first = _answer(tech, ins, "q1", False, 0, "same")
+    second = _answer(tech, ins, "q1", False, 0, "same")
+    assert first.json() == second.json()
+    assert Answer.objects.count() == 1 and Inspection.objects.get().answer_seq == 1
+    assert AuditEntry.objects.filter(command="answer.submit").count() == 1
+    assert IdempotencyRecord.objects.filter(command="answer.submit").count() == 1
+    entry = AuditEntry.objects.get(command="answer.submit")
+    assert entry.after["fact_id"] == "swollen" and "value" not in entry.after
+
+
+def test_other_technician_admin_and_anonymous_are_refused(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    for client in (_tech("t2"), ctx.client):
+        assert _answer(client, ins, "q1", True, 0).status_code == 403
+        assert client.get(f"/api/inspections/{ins}/state").status_code == 403
+    assert _answer(Client(), ins, "q1", True, 0).status_code == 401
+    assert Answer.objects.count() == 0
+    assert tech.get("/api/inspections/999999/state").status_code == 404
+
+
+def test_the_attempts_list_counts_current_answers(ctx: Ctx, customer: Customer) -> None:
+    tech, ins = _setup(ctx, customer)
+    _answer(tech, ins, "q1", False, 0)
+    claim = Claim.objects.get().pk
+    items = tech.get(f"/api/claims/{claim}/inspections").json()["result"]["items"]
+    assert items[0]["answered"] == 1

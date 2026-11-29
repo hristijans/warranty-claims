@@ -107,3 +107,24 @@ export const startInspection = (claimId: string, mode: 'form' | 'chat', key: str
       params: { path: { claim_id: claimId }, header: { 'Idempotency-Key': key } },
     }),
   )
+
+export type InspectionState = components['schemas']['StateOut']
+export type ActiveQuestion = components['schemas']['QuestionOut']
+export type AnsweredRow = components['schemas']['AnsweredOut']
+
+export const inspectionState = (inspectionId: string) =>
+  settle<InspectionState>(
+    claimsClient.GET('/api/inspections/{inspection_id}/state', { params: { path: { inspection_id: inspectionId } } }),
+  )
+
+export const submitAnswer = (
+  inspectionId: string,
+  body: { question_id: string; value: boolean | string; expected_answer_seq: number },
+  key: string,
+) =>
+  settle<InspectionState>(
+    claimsClient.POST('/api/inspections/{inspection_id}/answers', {
+      body,
+      params: { path: { inspection_id: inspectionId }, header: { 'Idempotency-Key': key } },
+    }),
+  )

@@ -57,7 +57,7 @@ def _out(i: Inspection) -> InspectionOut:
         number=i.number,
         label=f"Attempt {i.number}",
         mode=i.mode,
-        answered=0,  # answers arrive with Story 5.4
+        answered=i.answers.filter(superseded_at__isnull=True).count(),
         created_at=i.created_at.isoformat(),
     )
 

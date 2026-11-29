@@ -19,12 +19,18 @@ const attempt = (n: number, answered = 0) => ({
   id: String(n), claim_id: '9', number: n, label: `Attempt ${n}`, mode: 'form', answered, created_at: '2026-11-29T10:00:00Z',
 })
 const list = (items: unknown[]) => () => json(200, { ok: true, result: { items } })
+const STATE = {
+  inspection_id: '1', claim_id: '9', answer_seq: 0, editable: true, answered: [], done: false,
+  current: { id: 'q1', text: 'Is the case swollen?', type: 'boolean', unit: null, help: null, options: [] },
+}
 let calls: ReturnType<typeof stubApi> = []
 async function open(response: () => Response, extra: Record<string, () => Response | Promise<Response>> = {}) {
   calls = stubApi({
     'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }),
     'GET /api/claims/9': response,
     'GET /api/claims/9/inspections': list([]),
+    'GET /api/inspections/1/state': () => json(200, { ok: true, result: STATE }),
+    'GET /api/inspections/2/state': () => json(200, { ok: true, result: STATE }),
     ...extra,
   })
   const m = await mountApp('/claims/9')

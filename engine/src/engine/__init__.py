@@ -1,15 +1,7 @@
 """Pure domain engine. Imports nothing from the repo and no framework, DB or network."""
 
 from engine.canonical import canonical_bytes, content_hash
-from engine.decide import (
-    Decision,
-    Escalation,
-    EscalationReason,
-    NextQuestion,
-    Recommendation,
-    evaluate,
-)
-from engine.evaluate import (
+from engine.conditions import (
     Answers,
     AnswerValue,
     Declined,
@@ -18,6 +10,14 @@ from engine.evaluate import (
     Unknown,
     UntrustedFactInCondition,
     evaluate_condition,
+)
+from engine.decide import (
+    Decision,
+    Escalation,
+    EscalationReason,
+    NextQuestion,
+    Recommendation,
+    evaluate,
 )
 from engine.findings import Finding, RangeAnalysis, analyze_ranges, find_range_findings
 from engine.intervals import Interval

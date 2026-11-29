@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from engine.evaluate import Answers, Declined, Unknown, evaluate_condition
+from engine.conditions import Answers, Declined, Unknown, evaluate_condition
 from engine.findings import find_range_findings
 from engine.schema import Outcome, Rule, RuleSet, SourceClause
 from engine.validation import condition_fact_ids
