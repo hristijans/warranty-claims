@@ -361,7 +361,11 @@ REPLAY_CASES: dict[str, Callable[[], tuple[str, str, dict[str, Any] | None]]] = 
 }
 
 
-CUSTOMER_COMMANDS = {"customer.create", "customer.update"}  # replays in test_customers.py
+CUSTOMER_COMMANDS = {  # replays in test_customers.py and test_claims.py
+    "customer.create",
+    "customer.update",
+    "claim.admit",
+}
 
 POLICY_COMMANDS = {
     "policy_upload.create",

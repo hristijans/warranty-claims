@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import type { Customer } from '@/api/customers'
+
 import Banner from '@/components/Banner.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CustomerForm from '@/components/CustomerForm.vue'
+import CustomerLookup from '@/components/CustomerLookup.vue'
 import DataTable from '@/components/DataTable.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FileDrop from '@/components/FileDrop.vue'
@@ -12,6 +15,7 @@ import OptionChips from '@/components/OptionChips.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { CLAIM_STATUSES, EMPTY_STATES, POLICY_PDF_LIMIT, POLICY_STATUSES } from '@/components/types'
 
+const lookupPick = ref<Customer | null>(null)
 const confirmOpen = ref(false)
 const deleteOpen = ref(false)
 const secondOpen = ref(false)
@@ -75,6 +79,11 @@ const wait = () => new Promise<void>((r) => setTimeout(r, 1500))
     <h2>customer-form</h2>
     <section class="stack">
       <CustomerForm @saved="last = 'customer saved'" @cancel="last = 'customer cancel'" />
+    </section>
+
+    <h2>customer-lookup</h2>
+    <section class="stack">
+      <CustomerLookup v-model="lookupPick" />
     </section>
 
     <h2>file-drop</h2>

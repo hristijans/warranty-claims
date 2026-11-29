@@ -56,6 +56,11 @@ export interface components {
              * @default 1
              */
             page: number;
+            /**
+             * Size
+             * @default 25
+             */
+            size: number;
         };
         /** CustomerOut */
         CustomerOut: {
@@ -204,6 +209,7 @@ export interface operations {
             query?: {
                 q?: string;
                 page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;

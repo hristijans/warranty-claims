@@ -12,5 +12,5 @@ export default defineConfig({
   server: {
     proxy: { '/api': { target: backend, changeOrigin: true } },
   },
-  test: { environment: 'jsdom', exclude: [...configDefaults.exclude, '**/*.browser.spec.ts'] },
+  test: { environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], exclude: [...configDefaults.exclude, '**/*.browser.spec.ts'] },
 })

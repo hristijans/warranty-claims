@@ -1,0 +1,530 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NinjaAPI",
+    "version": "1.0.0",
+    "description": ""
+  },
+  "paths": {
+    "/api/claims": {
+      "post": {
+        "operationId": "claims_api_admit_claim",
+        "summary": "Admit Claim",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdmitIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/claims/serial-count": {
+      "get": {
+        "operationId": "claims_api_serial_count",
+        "summary": "Serial Count",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "brand_id",
+            "schema": {
+              "title": "Brand Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "serial",
+            "schema": {
+              "title": "Serial",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialCountEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Live claims sharing this serial on the brand. A count only: no ids, owners or links."
+      }
+    },
+    "/api/claims/policy-check": {
+      "get": {
+        "operationId": "claims_api_policy_check",
+        "summary": "Policy Check",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "brand_id",
+            "schema": {
+              "title": "Brand Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "battery_type_id",
+            "schema": {
+              "title": "Battery Type Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Whether the pair has an Active policy version, so the form can say so before admitting."
+      }
+    },
+    "/api/claims/{claim_id}": {
+      "get": {
+        "operationId": "claims_api_get_claim",
+        "summary": "Get Claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClaimEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ClaimOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "ClaimEnvelope",
+        "type": "object"
+      },
+      "ClaimOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "opened",
+            "title": "Status",
+            "type": "string"
+          },
+          "brand": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "battery_type": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "purchase_date": {
+            "title": "Purchase Date",
+            "type": "string"
+          },
+          "as_of_date": {
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "policy_version_id": {
+            "title": "Policy Version Id",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "claim_id",
+          "status",
+          "brand",
+          "battery_type",
+          "serial_number",
+          "purchase_date",
+          "as_of_date",
+          "policy_version_id",
+          "customer",
+          "created_at"
+        ],
+        "title": "ClaimOut",
+        "type": "object"
+      },
+      "NamedRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "NamedRef",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/InUseDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorCode": {
+        "enum": [
+          "Validation",
+          "StaleClaimState",
+          "StaleBase",
+          "PairAlreadyCovered",
+          "NotAskable",
+          "InspectionClosed",
+          "InspectionDeleted",
+          "InUse",
+          "ForbiddenPrincipal",
+          "IllegalTransition",
+          "Duplicate",
+          "Transient"
+        ],
+        "title": "ErrorCode",
+        "type": "string"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "ok": {
+            "const": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "ok",
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "FieldError": {
+        "description": "One inline form message; field is the input name, or null for a whole-command failure.",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldError",
+        "type": "object"
+      },
+      "InUseDetails": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "things": {
+            "title": "Things",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "things"
+        ],
+        "title": "InUseDetails",
+        "type": "object"
+      },
+      "AdmitIn": {
+        "properties": {
+          "brand_id": {
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "battery_type_id": {
+            "title": "Battery Type Id",
+            "type": "string"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "purchase_date": {
+            "title": "Purchase Date",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_id",
+          "battery_type_id",
+          "serial_number",
+          "purchase_date",
+          "customer_id"
+        ],
+        "title": "AdmitIn",
+        "type": "object"
+      },
+      "SerialQuery": {
+        "properties": {
+          "brand_id": {
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "serial": {
+            "title": "Serial",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_id",
+          "serial"
+        ],
+        "title": "SerialQuery",
+        "type": "object"
+      },
+      "SerialCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "SerialCount",
+        "type": "object"
+      },
+      "SerialCountEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SerialCount"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "SerialCountEnvelope",
+        "type": "object"
+      },
+      "PairQuery": {
+        "properties": {
+          "brand_id": {
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "battery_type_id": {
+            "title": "Battery Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_id",
+          "battery_type_id"
+        ],
+        "title": "PairQuery",
+        "type": "object"
+      },
+      "Covered": {
+        "properties": {
+          "covered": {
+            "title": "Covered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "covered"
+        ],
+        "title": "Covered",
+        "type": "object"
+      },
+      "CoveredEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Covered"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "CoveredEnvelope",
+        "type": "object"
+      }
+    }
+  },
+  "servers": []
+}

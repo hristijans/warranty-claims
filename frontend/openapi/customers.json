@@ -30,6 +30,16 @@
               "type": "integer"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 25,
+              "title": "Size",
+              "type": "integer"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -235,6 +245,11 @@
           "page": {
             "default": 1,
             "title": "Page",
+            "type": "integer"
+          },
+          "size": {
+            "default": 25,
+            "title": "Size",
             "type": "integer"
           }
         },

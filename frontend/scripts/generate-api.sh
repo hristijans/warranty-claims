@@ -18,9 +18,11 @@ export_schema accounts.api.api auth
 export_schema catalog.api.api catalog
 export_schema policies.api.api policies
 export_schema customers.api.api customers
+export_schema claims.api.api claims
 
 mkdir -p src/api/generated
 npx openapi-typescript openapi/auth.json -o src/api/generated/schema.d.ts
 npx openapi-typescript openapi/catalog.json -o src/api/generated/catalog.d.ts
 npx openapi-typescript openapi/policies.json -o src/api/generated/policies.d.ts
 npx openapi-typescript openapi/customers.json -o src/api/generated/customers.d.ts
+npx openapi-typescript openapi/claims.json -o src/api/generated/claims.d.ts

@@ -16,8 +16,8 @@ export interface CustomerFields {
   address: string
 }
 
-export const listCustomers = (q: string, page: number): Promise<Envelope<CustomerPage>> =>
-  settle<CustomerPage>(customersClient.GET('/api/customers', { params: { query: { q, page } } }))
+export const listCustomers = (q: string, page: number, size = 25): Promise<Envelope<CustomerPage>> =>
+  settle<CustomerPage>(customersClient.GET('/api/customers', { params: { query: { q, page, size } } }))
 
 export const getCustomer = (id: string): Promise<Envelope<Customer>> =>
   settle<Customer>(customersClient.GET('/api/customers/{customer_id}', { params: { path: { customer_id: id } } }))

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from config.env import optional, require
@@ -18,6 +19,7 @@ INSTALLED_APPS = [
     "commands",
     "catalog",
     "customers",
+    "claims",
     "policies",
     "health",
 ]
@@ -60,6 +62,8 @@ CSRF_COOKIE_SECURE = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
+# Claims record their as-of date in the shop's local day.
+SHOP_TIME_ZONE = os.environ.get("SHOP_TIME_ZONE", "UTC")
 
 # Uploaded policy PDFs and extracted text live in Django-owned file storage.
 MEDIA_ROOT = Path(optional("MEDIA_ROOT", str(BASE_DIR / "media")))

@@ -82,6 +82,7 @@ class CustomerPageEnvelope(Schema):
 class ListQuery(Schema):
     q: str = ""
     page: int = 1
+    size: int = PAGE_SIZE
 
 
 def _out(c: Customer) -> CustomerOut:
@@ -159,16 +160,17 @@ def list_customers(request: HttpRequest, params: Query[ListQuery]) -> dict[str, 
             | Q(email__icontains=term)
         )
     total = qs.count()
-    pages = max(1, -(-total // PAGE_SIZE))
+    size = min(max(params.size, 1), PAGE_SIZE)
+    pages = max(1, -(-total // size))
     page = min(max(params.page, 1), pages)
-    rows = qs.order_by("name", "id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+    rows = qs.order_by("name", "id")[(page - 1) * size : page * size]
     return {
         "ok": True,
         "result": {
             "items": [_out(c) for c in rows],
             "total": total,
             "page": page,
-            "page_size": PAGE_SIZE,
+            "page_size": size,
         },
     }
 

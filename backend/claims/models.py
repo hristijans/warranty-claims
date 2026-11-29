@@ -1,0 +1,49 @@
+from django.conf import settings
+from django.db import models
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+from catalog.models import BatteryType, Brand
+from customers.models import Customer
+from policies.models import PolicyVersion
+
+
+class ClaimStatus(models.TextChoices):
+    OPENED = "opened", "In progress"
+
+
+class Claim(models.Model):
+    """One claim on one battery. The Policy Version and as-of date are fixed at admission."""
+
+    # CL-000001: set right after insert in the same transaction, from the row id.
+    claim_id = models.CharField(max_length=20, blank=True, default="")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="claims"
+    )
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="claims")
+    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="claims")
+    battery_type = models.ForeignKey(BatteryType, on_delete=models.PROTECT, related_name="claims")
+    serial_number = models.CharField(max_length=100)
+    purchase_date = models.DateField()
+    as_of_date = models.DateField()
+    policy_version = models.ForeignKey(
+        PolicyVersion, on_delete=models.PROTECT, related_name="claims"
+    )
+    status = models.CharField(
+        max_length=30, choices=ClaimStatus.choices, default=ClaimStatus.OPENED
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True)  # soft delete (Story 4.4)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(Lower("serial_number"), "brand", name="claim_serial_ci_brand_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["claim_id"], condition=~models.Q(claim_id=""), name="claim_id_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return str(self.claim_id)
