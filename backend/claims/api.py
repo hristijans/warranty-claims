@@ -13,7 +13,7 @@ from django.utils import timezone
 from ninja import Header, NinjaAPI, Query, Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
-from accounts.models import ROLE_TECHNICIAN, User
+from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN, User
 from accounts.permissions import require_role
 from catalog.models import BatteryType, Brand
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope, validation_error
@@ -45,6 +45,7 @@ _STATUS_LABEL = {
 
 MAX_SERIAL = 100
 _technician = require_role(ROLE_TECHNICIAN)
+_staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
 
 
 class AdmitIn(Schema):
@@ -146,7 +147,12 @@ def admit_claim(
             raise validation_error(
                 "Brand or type not set up. Ask an admin to add it.", "battery_type_id"
             )
-        customer = Customer.objects.filter(pk=customer_pk).first() if customer_pk else None
+        customer = (
+            # NO KEY UPDATE conflicts with customer.delete's FOR UPDATE, so one of the two waits.
+            Customer.objects.select_for_update(no_key=True).filter(pk=customer_pk).first()
+            if customer_pk
+            else None
+        )
         if customer is None:
             raise validation_error("Choose a customer", "customer_id")
 
@@ -241,6 +247,36 @@ def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any
             "total": total,
             "page": page,
             "page_size": size,
+        },
+    }
+
+
+class ByCustomerQuery(Schema):
+    customer_id: str
+    page: int = 1
+
+
+@router.get("/claims/by-customer", response={200: ClaimPageEnvelope}, auth=_staff)
+def claims_by_customer(request: HttpRequest, params: Query[ByCustomerQuery]) -> dict[str, Any]:
+    """A customer's non-deleted claims: a Technician sees their own, an Admin sees all."""
+    customer_pk = _pk(params.customer_id)
+    qs = Claim.objects.select_related("brand", "battery_type", "customer").filter(
+        customer_id=customer_pk or 0
+    )
+    user: User = request.auth
+    if user.role != ROLE_ADMIN:
+        qs = qs.filter(owner=user)
+    total = qs.count()
+    pages = max(1, -(-total // PAGE_SIZE))
+    page = min(max(params.page, 1), pages)
+    rows = qs.order_by("-created_at", "-id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+    return {
+        "ok": True,
+        "result": {
+            "items": [_row(c) for c in rows],
+            "total": total,
+            "page": page,
+            "page_size": PAGE_SIZE,
         },
     }
 

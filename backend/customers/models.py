@@ -7,6 +7,13 @@ class CustomerKind(models.TextChoices):
     COMPANY = "company", "Company"
 
 
+class LiveCustomers(models.Manager["Customer"]):
+    """The default manager: a soft-deleted customer is absent from every normal query."""
+
+    def get_queryset(self) -> models.QuerySet["Customer"]:
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Customer(models.Model):
     """A person or a company. `name` is the person's name or the company name."""
 
@@ -18,6 +25,10 @@ class Customer(models.Model):
     address = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveCustomers()
+    all_objects = models.Manager["Customer"]()
 
     class Meta:
         indexes = [models.Index(fields=["name", "id"], name="customer_name_id_idx")]

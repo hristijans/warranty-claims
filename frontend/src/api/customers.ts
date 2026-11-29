@@ -34,3 +34,10 @@ export const updateCustomer = (id: string, fields: CustomerFields, key: string) 
       params: { path: { customer_id: id }, header: { 'Idempotency-Key': key } },
     }),
   )
+
+export const deleteCustomer = (id: string, key: string) =>
+  settle<Customer>(
+    customersClient.DELETE('/api/customers/{customer_id}', {
+      params: { path: { customer_id: id }, header: { 'Idempotency-Key': key } },
+    }),
+  )

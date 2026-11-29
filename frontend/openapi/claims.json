@@ -121,6 +121,46 @@
         "description": "The caller's own claims, newest first. The search text is never logged or audited."
       }
     },
+    "/api/claims/by-customer": {
+      "get": {
+        "operationId": "claims_api_claims_by_customer",
+        "summary": "Claims By Customer",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "schema": {
+              "title": "Customer Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "A customer's non-deleted claims: a Technician sees their own, an Admin sees all."
+      }
+    },
     "/api/claims/serial-count": {
       "get": {
         "operationId": "claims_api_serial_count",
@@ -967,6 +1007,24 @@
           "created_at"
         ],
         "title": "ClaimRow",
+        "type": "object"
+      },
+      "ByCustomerQuery": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "title": "ByCustomerQuery",
         "type": "object"
       },
       "SerialQuery": {

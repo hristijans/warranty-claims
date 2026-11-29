@@ -89,3 +89,6 @@ export const deleteClaim = (id: string, key: string) =>
 /** Status is derived for display; every claim is In progress until Epic 5 adds decisions. */
 export const statusLabel = (status: string): 'In progress' | 'Completed' =>
   status === 'decided' ? 'Completed' : 'In progress'
+
+export const claimsByCustomer = (customerId: string, page: number): Promise<Envelope<ClaimPage>> =>
+  settle<ClaimPage>(claimsClient.GET('/api/claims/by-customer', { params: { query: { customer_id: customerId, page } } }))

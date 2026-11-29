@@ -13,7 +13,7 @@ from ninja import Header, NinjaAPI, Query, Router, Schema
 
 from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN
 from accounts.permissions import require_role
-from commands.errors import ErrorEnvelope, validation_error
+from commands.errors import CommandError, ErrorCode, ErrorEnvelope, InUseDetails, validation_error
 from commands.http import register_command_error_handlers
 from commands.service import CommandContext, register_command, run_command
 
@@ -25,6 +25,7 @@ router = Router()
 
 CUSTOMER_CREATE = register_command("customer.create")
 CUSTOMER_UPDATE = register_command("customer.update")
+CUSTOMER_DELETE = register_command("customer.delete")
 
 MAX_LENGTH = 100
 MAX_ADDRESS = 500
@@ -244,6 +245,37 @@ def update_customer(
 
     body: dict[str, Any] = {"id": customer_id, **payload.model_dump()}
     return run_command(request, CUSTOMER_UPDATE, body, idempotency_key, handle)
+
+
+@router.delete(
+    "/customers/{customer_id}",
+    response={200: CustomerEnvelope, 403: ErrorEnvelope, 409: ErrorEnvelope, 422: ErrorEnvelope},
+    auth=_admin,
+)
+def delete_customer(
+    request: HttpRequest,
+    customer_id: str,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> CustomerOut:
+        customer = _customer(customer_id, lock=True)
+        # Reverse relation from the claims app; its default manager hides deleted claims.
+        count: int = customer.claims.count()
+        if count:
+            raise CommandError(
+                ErrorCode.IN_USE,
+                f"In use by {count} claims. Archive or reassign first.",
+                InUseDetails(count=count, things="claims"),
+            )
+        out = _out(customer)
+        customer.deleted_at = timezone.now()
+        customer.save(update_fields=["deleted_at"])
+        ctx.audit(
+            target_type="customer", target_id=str(customer.pk), before=None, after={"deleted": True}
+        )
+        return out
+
+    return run_command(request, CUSTOMER_DELETE, {"id": customer_id}, idempotency_key, handle)
 
 
 api.add_router("", router)

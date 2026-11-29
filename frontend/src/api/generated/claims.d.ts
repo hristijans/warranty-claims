@@ -25,6 +25,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/by-customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claims By Customer
+         * @description A customer's non-deleted claims: a Technician sees their own, an Admin sees all.
+         */
+        get: operations["claims_api_claims_by_customer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claims/serial-count": {
         parameters: {
             query?: never;
@@ -317,6 +337,16 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /** ByCustomerQuery */
+        ByCustomerQuery: {
+            /** Customer Id */
+            customer_id: string;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+        };
         /** SerialQuery */
         SerialQuery: {
             /** Brand Id */
@@ -460,6 +490,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_api_claims_by_customer: {
+        parameters: {
+            query: {
+                customer_id: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimPageEnvelope"];
                 };
             };
         };
