@@ -45,7 +45,8 @@ describe('login', () => {
     expect(wrapper.get('label[for=password]').text()).toBe('Password')
     await signIn(wrapper)
     expect(useAuthStore().user).toEqual(tech)
-    expect(router.currentRoute.value.fullPath).toBe('/claims/new')
+    // the lazily loaded claim form is heavy on a cold start
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/claims/new'), { timeout: 5000 })
     const paths = calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)
     expect(paths.indexOf('GET /api/auth/csrf')).toBeLessThan(paths.indexOf('POST /api/auth/login'))
     const post = calls.find((c) => c.method === 'POST')!

@@ -20,8 +20,18 @@ export interface AdmitInput {
 export const admitClaim = (body: AdmitInput, key: string) =>
   settle<Claim>(claimsClient.POST('/api/claims', { body, params: { header: { 'Idempotency-Key': key } } }))
 
-export const getClaim = (id: string): Promise<Envelope<Claim>> =>
-  settle<Claim>(claimsClient.GET('/api/claims/{claim_id}', { params: { path: { claim_id: id } } }))
+/** A claim that does not exist (never did, or was deleted) comes back as code "NotFound". */
+export async function getClaim(id: string): Promise<Envelope<Claim>> {
+  try {
+    const call = await claimsClient.GET('/api/claims/{claim_id}', { params: { path: { claim_id: id } } })
+    if (call.response.status === 404) {
+      return { ok: false, error: { code: 'NotFound' as never, message: 'This claim no longer exists.', details: null } }
+    }
+    return settle<Claim>(Promise.resolve(call))
+  } catch {
+    return settle<Claim>(Promise.reject(new Error('network')))
+  }
+}
 
 export const serialCount = (brandId: string, serial: string) =>
   settle<{ count: number }>(claimsClient.GET('/api/claims/serial-count', { params: { query: { brand_id: brandId, serial } } }))
@@ -62,3 +72,20 @@ export const removePhoto = (claimId: string, key: string) =>
 
 export const photoUrl = (photoId: string) =>
   settle<{ url: string }>(claimsClient.GET('/api/claim-photos/{photo_id}/url', { params: { path: { photo_id: photoId } } }))
+
+export type ClaimRow = components['schemas']['ClaimRow']
+export type ClaimPage = components['schemas']['ClaimPage']
+
+export const listClaims = (q: string, page: number): Promise<Envelope<ClaimPage>> =>
+  settle<ClaimPage>(claimsClient.GET('/api/claims', { params: { query: { q, page } } }))
+
+export const deleteClaim = (id: string, key: string) =>
+  settle<Claim>(
+    claimsClient.DELETE('/api/claims/{claim_id}', {
+      params: { path: { claim_id: id }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+/** Status is derived for display; every claim is In progress until Epic 5 adds decisions. */
+export const statusLabel = (status: string): 'In progress' | 'Completed' =>
+  status === 'decided' ? 'Completed' : 'In progress'

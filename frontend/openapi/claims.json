@@ -70,6 +70,55 @@
           },
           "required": true
         }
+      },
+      "get": {
+        "operationId": "claims_api_list_claims",
+        "summary": "List Claims",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 25,
+              "title": "Size",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "The caller's own claims, newest first. The search text is never logged or audited."
       }
     },
     "/api/claims/serial-count": {
@@ -172,6 +221,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "claims_api_delete_claim",
+        "summary": "Delete Claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -740,6 +852,121 @@
           "customer_id"
         ],
         "title": "AdmitIn",
+        "type": "object"
+      },
+      "ListQuery": {
+        "properties": {
+          "q": {
+            "default": "",
+            "title": "Q",
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "size": {
+            "default": 25,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "title": "ListQuery",
+        "type": "object"
+      },
+      "ClaimPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "ClaimPage",
+        "type": "object"
+      },
+      "ClaimPageEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ClaimPage"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "ClaimPageEnvelope",
+        "type": "object"
+      },
+      "ClaimRow": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "brand": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "battery_type": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "claim_id",
+          "status",
+          "brand",
+          "battery_type",
+          "serial_number",
+          "customer",
+          "created_at"
+        ],
+        "title": "ClaimRow",
         "type": "object"
       },
       "SerialQuery": {

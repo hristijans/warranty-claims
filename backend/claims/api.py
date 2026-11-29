@@ -6,23 +6,26 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import Http404, HttpRequest, HttpResponse
+from django.utils import timezone
 from ninja import Header, NinjaAPI, Query, Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
 from accounts.models import ROLE_TECHNICIAN, User
 from accounts.permissions import require_role
 from catalog.models import BatteryType, Brand
-from commands.errors import ErrorEnvelope, validation_error
+from commands.errors import CommandError, ErrorCode, ErrorEnvelope, validation_error
 from commands.http import register_command_error_handlers
 from commands.service import CommandContext, register_command, run_command
 from customers.models import Customer
 from policies.models import PolicyCoverage
 
-from .common import ClaimEnvelope, ClaimOut
+from .common import ClaimEnvelope, ClaimOut, ClaimPageEnvelope
 from .common import out as _out
 from .common import pk as _pk
+from .common import row as _row
 from .models import Claim, ClaimPhoto
 
 api = NinjaAPI(urls_namespace="claims", docs_url=None, openapi_url=None)
@@ -30,6 +33,15 @@ register_command_error_handlers(api)
 router = Router()
 
 CLAIM_ADMIT = register_command("claim.admit")
+CLAIM_DELETE = register_command("claim.delete")
+
+PAGE_SIZE = 25
+# A claim can be deleted only before it is submitted for, or given, a decision.
+_DELETABLE = {"opened", "gathering_evidence"}
+_STATUS_LABEL = {
+    "awaiting_admin_decision": "awaiting an admin decision",
+    "decided": "decided",
+}
 
 MAX_SERIAL = 100
 _technician = require_role(ROLE_TECHNICIAN)
@@ -196,6 +208,43 @@ def admit_claim(
     return run_command(request, CLAIM_ADMIT, body, idempotency_key, handle)
 
 
+class ListQuery(Schema):
+    q: str = ""
+    page: int = 1
+    size: int = PAGE_SIZE
+
+
+@router.get("/claims", response={200: ClaimPageEnvelope}, auth=_technician)
+def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
+    """The caller's own claims, newest first. The search text is never logged or audited."""
+    qs = Claim.objects.select_related("brand", "battery_type", "customer").filter(
+        owner=request.auth
+    )
+    term = params.q.strip()
+    if term:
+        qs = qs.filter(
+            Q(claim_id__icontains=term)
+            | Q(serial_number__icontains=term)
+            | Q(customer__name__icontains=term)
+            | Q(brand__name__icontains=term)
+            | Q(battery_type__name__icontains=term)
+        )
+    total = qs.count()
+    size = min(max(params.size, 1), PAGE_SIZE)
+    pages = max(1, -(-total // size))
+    page = min(max(params.page, 1), pages)
+    rows = qs.order_by("-created_at", "-id")[(page - 1) * size : page * size]
+    return {
+        "ok": True,
+        "result": {
+            "items": [_row(c) for c in rows],
+            "total": total,
+            "page": page,
+            "page_size": size,
+        },
+    }
+
+
 @router.get("/claims/serial-count", response={200: SerialCountEnvelope}, auth=_technician)
 def serial_count(request: HttpRequest, params: Query[SerialQuery]) -> dict[str, Any]:
     """Live claims sharing this serial on the brand. A count only: no ids, owners or links."""
@@ -239,6 +288,48 @@ def get_claim(request: HttpRequest, claim_id: str) -> dict[str, Any]:
     if claim.owner_id != request.auth.pk:
         raise ForbiddenPrincipal
     return {"ok": True, "result": _out(claim)}
+
+
+# Parameterised paths come last so they never shadow /claims/serial-count and friends.
+@router.delete(
+    "/claims/{claim_id}",
+    response={200: ClaimEnvelope, 403: ErrorEnvelope, 422: ErrorEnvelope},
+    auth=_technician,
+)
+def delete_claim(
+    request: HttpRequest,
+    claim_id: str,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    def handle(ctx: CommandContext) -> ClaimOut:
+        pk = _pk(claim_id)
+        claim = (
+            Claim.objects.select_for_update()
+            .select_related("brand", "battery_type", "customer")
+            .filter(pk=pk)
+            .first()
+            if pk
+            else None
+        )
+        if claim is None:
+            raise validation_error("Claim does not exist")
+        if claim.owner_id != request.auth.pk:
+            raise CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "Role not permitted")
+        status: str = claim.status
+        if status not in _DELETABLE:
+            label = _STATUS_LABEL.get(status, status)
+            raise validation_error(f"A claim that is {label} cannot be deleted.")
+        claim.deleted_at = timezone.now()
+        claim.save(update_fields=["deleted_at"])
+        ctx.audit(
+            target_type="claim",
+            target_id=str(claim.pk),
+            before=None,
+            after={"claim_id": claim.claim_id, "deleted": True},
+        )
+        return _out(claim)
+
+    return run_command(request, CLAIM_DELETE, {"claim_id": claim_id}, idempotency_key, handle)
 
 
 api.add_router("", router)

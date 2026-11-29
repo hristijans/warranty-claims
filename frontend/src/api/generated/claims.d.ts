@@ -11,7 +11,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Claims
+         * @description The caller's own claims, newest first. The search text is never logged or audited.
+         */
+        get: operations["claims_api_list_claims"];
         put?: never;
         /** Admit Claim */
         post: operations["claims_api_admit_claim"];
@@ -72,7 +76,8 @@ export interface paths {
         get: operations["claims_api_get_claim"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Claim */
+        delete: operations["claims_api_delete_claim"];
         options?: never;
         head?: never;
         patch?: never;
@@ -258,6 +263,60 @@ export interface components {
             /** Photo Id */
             photo_id?: string | null;
         };
+        /** ListQuery */
+        ListQuery: {
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Size
+             * @default 25
+             */
+            size: number;
+        };
+        /** ClaimPage */
+        ClaimPage: {
+            /** Items */
+            items: components["schemas"]["ClaimRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** ClaimPageEnvelope */
+        ClaimPageEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["ClaimPage"];
+        };
+        /** ClaimRow */
+        ClaimRow: {
+            /** Id */
+            id: string;
+            /** Claim Id */
+            claim_id: string;
+            /** Status */
+            status: string;
+            brand: components["schemas"]["NamedRef"];
+            battery_type: components["schemas"]["NamedRef"];
+            /** Serial Number */
+            serial_number: string;
+            customer: components["schemas"]["NamedRef"];
+            /** Created At */
+            created_at: string;
+        };
         /** SerialQuery */
         SerialQuery: {
             /** Brand Id */
@@ -337,6 +396,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    claims_api_list_claims: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimPageEnvelope"];
+                };
+            };
+        };
+    };
     claims_api_admit_claim: {
         parameters: {
             query?: never;
@@ -445,6 +528,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimEnvelope"];
+                };
+            };
+        };
+    };
+    claims_api_delete_claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

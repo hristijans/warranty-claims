@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getClaim, type Claim } from '@/api/claims'
 import Banner from '@/components/Banner.vue'
+import Button from 'primevue/button'
+
+import ClaimDelete from '@/components/ClaimDelete.vue'
 import ClaimPhoto from '@/components/ClaimPhoto.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const route = useRoute()
+const router = useRouter()
+const gone = ref(false)
+const remover = ref<InstanceType<typeof ClaimDelete>>()
 const claim = ref<Claim | null>(null)
 const loading = ref(true)
 const error = ref<string>()
@@ -19,6 +25,7 @@ async function load() {
   const res = await getClaim(String(route.params.id))
   if (res.ok) claim.value = res.result
   else if (res.error.code === 'ForbiddenPrincipal') forbidden.value = true
+  else if ((res.error.code as string) === 'NotFound') gone.value = true
   else error.value = res.error.message
   loading.value = false
 }
@@ -31,6 +38,10 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
   <main class="screen">
     <p v-if="loading" aria-busy="true">Loading...</p>
     <p v-else-if="forbidden" role="alert">You do not have access.</p>
+    <template v-else-if="gone">
+      <Banner variant="warning" message="This claim no longer exists." />
+      <RouterLink to="/claims">Back to My claims</RouterLink>
+    </template>
     <Banner v-else-if="error" variant="danger" :message="error" :action="{ label: 'Retry' }" @action="load" />
     <template v-else-if="claim">
       <header class="claim-header" aria-label="Claim">
@@ -53,6 +64,10 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
         <StatusBadge status="In progress" />
       </header>
       <ClaimPhoto :claim="claim" @updated="claim = $event" />
+      <div v-if="claim.status === 'opened'" class="actions">
+        <Button label="Delete" severity="secondary" size="small" type="button" @click="remover?.ask(claim.id)" />
+      </div>
+      <ClaimDelete ref="remover" @deleted="router.push('/claims')" />
       <p class="muted">Inspection starts here.</p>
     </template>
   </main>

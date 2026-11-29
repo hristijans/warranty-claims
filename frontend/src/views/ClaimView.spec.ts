@@ -40,4 +40,10 @@ describe('ClaimView', () => {
     expect(w.text()).toContain('You do not have access.')
     expect(w.find('.claim-header').exists()).toBe(false)
   })
+
+  it('shows a warning with a link back when the claim no longer exists', async () => {
+    const w = await open(() => json(404, { detail: 'Not Found' }))
+    expect(w.text()).toContain('This claim no longer exists.')
+    expect(w.find('a[href="/claims"]').exists()).toBe(true)
+  })
 })

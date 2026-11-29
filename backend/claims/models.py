@@ -12,6 +12,13 @@ class ClaimStatus(models.TextChoices):
     OPENED = "opened", "In progress"
 
 
+class LiveClaims(models.Manager["Claim"]):
+    """The default manager: a soft-deleted claim does not exist for any normal query."""
+
+    def get_queryset(self) -> models.QuerySet["Claim"]:
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Claim(models.Model):
     """One claim on one battery. The Policy Version and as-of date are fixed at admission."""
 
@@ -34,6 +41,9 @@ class Claim(models.Model):
     )
     deleted_at = models.DateTimeField(null=True, blank=True)  # soft delete (Story 4.4)
     created_at = models.DateTimeField(default=timezone.now)
+
+    objects = LiveClaims()
+    all_objects = models.Manager["Claim"]()
 
     class Meta:
         indexes = [

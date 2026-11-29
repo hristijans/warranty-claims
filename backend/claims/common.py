@@ -67,3 +67,39 @@ def out(c: Claim) -> ClaimOut:
 
 def pk(raw: str) -> int | None:
     return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 18 else None
+
+
+class ClaimRow(Schema):
+    id: str
+    claim_id: str
+    status: str
+    brand: NamedRef
+    battery_type: NamedRef
+    serial_number: str
+    customer: NamedRef
+    created_at: str
+
+
+class ClaimPage(Schema):
+    items: list[ClaimRow]
+    total: int
+    page: int
+    page_size: int
+
+
+class ClaimPageEnvelope(Schema):
+    ok: Literal[True]
+    result: ClaimPage
+
+
+def row(c: Claim) -> ClaimRow:
+    return ClaimRow(
+        id=str(c.pk),
+        claim_id=c.claim_id,
+        status=c.status,
+        brand=NamedRef(id=str(c.brand_id), name=c.brand.name),
+        battery_type=NamedRef(id=str(c.battery_type_id), name=c.battery_type.name),
+        serial_number=c.serial_number,
+        customer=NamedRef(id=str(c.customer_id), name=c.customer.name),
+        created_at=c.created_at.isoformat(),
+    )
