@@ -1,6 +1,14 @@
 """Pure domain engine. Imports nothing from the repo and no framework, DB or network."""
 
 from engine.canonical import canonical_bytes, content_hash
+from engine.decide import (
+    Decision,
+    Escalation,
+    EscalationReason,
+    NextQuestion,
+    Recommendation,
+    evaluate,
+)
 from engine.evaluate import (
     Answers,
     AnswerValue,
@@ -42,6 +50,12 @@ from engine.version import ENGINE_VERSION, RULESET_SCHEMA_VERSION
 PACKAGE_NAME = "engine"
 
 __all__ = [
+    "Decision",
+    "Escalation",
+    "EscalationReason",
+    "NextQuestion",
+    "Recommendation",
+    "evaluate",
     "Answers",
     "AnswerValue",
     "Declined",
