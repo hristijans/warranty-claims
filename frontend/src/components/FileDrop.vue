@@ -14,8 +14,12 @@ const props = withDefaults(
     busy?: boolean
     /** The last upload failed: shows "Upload failed. Try again." with Retry. */
     failed?: boolean
+    /** Overrides the type-rejection message, e.g. "File type not accepted (JPG or PNG)." */
+    typeMessage?: string
+    /** Thumbnail shown beside the file name once a file is chosen. */
+    previewUrl?: string
   }>(),
-  { file: null, busy: false, failed: false },
+  { file: null, busy: false, failed: false, typeMessage: undefined, previewUrl: undefined },
 )
 const emit = defineEmits<{ select: [file: File]; clear: []; retry: [] }>()
 
@@ -31,7 +35,7 @@ function check(file: File): string | undefined {
   if (file.size > props.maxBytes) return `File is too large (max ${limitText.value}).`
   const name = file.name.toLowerCase()
   const ok = extensions.value.some((a) => (a.startsWith('.') ? name.endsWith(a) : file.type === a))
-  return ok ? undefined : `File type not accepted (${props.typeLabel} only).`
+  return ok ? undefined : (props.typeMessage ?? `File type not accepted (${props.typeLabel} only).`)
 }
 
 function choose(file: File | undefined) {
@@ -65,6 +69,7 @@ const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed
       @drop.prevent="onDrop"
     >
       <template v-if="props.file">
+        <img v-if="props.previewUrl" class="fd-thumb" :src="props.previewUrl" alt="Photo preview" />
         <span class="fd-name">{{ props.file.name }}</span>
         <span class="fd-size">{{ size(props.file.size) }}</span>
         <Button v-if="!props.busy" label="Remove file" severity="secondary" size="small" type="button" @click="remove" />
@@ -114,6 +119,12 @@ const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+.fd-thumb {
+  width: 40px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--p-graphite-radii-sm);
 }
 .fd-input {
   display: none;

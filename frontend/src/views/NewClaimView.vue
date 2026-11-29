@@ -11,6 +11,7 @@ import { admitClaim, fieldMessage, newIdempotencyKey, policyCovered, serialCount
 import type { Customer } from '@/api/customers'
 import Banner from '@/components/Banner.vue'
 import CustomerLookup from '@/components/CustomerLookup.vue'
+import PhotoUpload from '@/components/PhotoUpload.vue'
 
 const router = useRouter()
 const categories = ref<Category[]>([])
@@ -38,6 +39,8 @@ const typeId = ref<string | null>(null)
 const serial = ref('')
 const purchased = ref('')
 const customer = ref<Customer | null>(null)
+const photoId = ref<string | null>(null)
+const photoBusy = ref(false)
 
 const typeOptions = computed(() =>
   types.value.filter((t) => t.brand_id === brandId.value && t.category_id === categoryId.value),
@@ -82,7 +85,7 @@ watch(brandId, checkSerial)
 const today = new Date().toISOString().slice(0, 10)
 const canAdmit = computed(
   () =>
-    !!typeId.value && !!serial.value.trim() && !!purchased.value && !!customer.value && covered.value === true,
+    !!typeId.value && !!serial.value.trim() && !!purchased.value && !!customer.value && covered.value === true && !photoBusy.value,
 )
 
 const saving = ref(false)
@@ -98,6 +101,7 @@ async function admit() {
     serial_number: serial.value,
     purchase_date: purchased.value,
     customer_id: customer.value.id,
+    photo_id: photoId.value,
   }
   const sig = JSON.stringify(body)
   if (!attempt || attempt.sig !== sig) attempt = { sig, key: newIdempotencyKey() }
@@ -114,7 +118,7 @@ async function admit() {
   if (res.error.code === 'Validation') {
     attempt = null
     const placed: Record<string, string> = {}
-    for (const f of ['serial_number', 'purchase_date', 'customer_id', 'battery_type_id']) {
+    for (const f of ['serial_number', 'purchase_date', 'customer_id', 'battery_type_id', 'photo_id']) {
       const m = fieldMessage(res.error, f)
       if (m) placed[f] = m
     }
@@ -165,6 +169,12 @@ async function admit() {
         <span class="label">Customer</span>
         <CustomerLookup v-model="customer" />
         <small v-if="errors.customer_id" class="error" role="alert">{{ errors.customer_id }}</small>
+      </div>
+
+      <div class="field">
+        <span class="label">Photo (optional)</span>
+        <PhotoUpload v-model="photoId" v-model:incomplete="photoBusy" />
+        <small v-if="errors.photo_id" class="error" role="alert">{{ errors.photo_id }}</small>
       </div>
 
       <Banner v-if="saveError" variant="danger" :message="saveError" :action="{ label: 'Retry' }" @action="admit" />

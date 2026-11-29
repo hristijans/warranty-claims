@@ -20,7 +20,10 @@ from commands.service import CommandContext, register_command, run_command
 from customers.models import Customer
 from policies.models import PolicyCoverage
 
-from .models import Claim
+from .common import ClaimEnvelope, ClaimOut
+from .common import out as _out
+from .common import pk as _pk
+from .models import Claim, ClaimPhoto
 
 api = NinjaAPI(urls_namespace="claims", docs_url=None, openapi_url=None)
 register_command_error_handlers(api)
@@ -38,30 +41,7 @@ class AdmitIn(Schema):
     serial_number: str
     purchase_date: str
     customer_id: str
-
-
-class NamedRef(Schema):
-    id: str
-    name: str
-
-
-class ClaimOut(Schema):
-    id: str
-    claim_id: str
-    status: Literal["opened"]
-    brand: NamedRef
-    battery_type: NamedRef
-    serial_number: str
-    purchase_date: str
-    as_of_date: str
-    policy_version_id: str
-    customer: NamedRef
-    created_at: str
-
-
-class ClaimEnvelope(Schema):
-    ok: Literal[True]
-    result: ClaimOut
+    photo_id: str | None = None
 
 
 class SerialCount(Schema):
@@ -92,28 +72,8 @@ class SerialQuery(Schema):
     serial: str
 
 
-def _out(c: Claim) -> ClaimOut:
-    return ClaimOut(
-        id=str(c.pk),
-        claim_id=str(c.claim_id),
-        status="opened",
-        brand=NamedRef(id=str(c.brand_id), name=c.brand.name),
-        battery_type=NamedRef(id=str(c.battery_type_id), name=c.battery_type.name),
-        serial_number=c.serial_number,
-        purchase_date=c.purchase_date.isoformat(),
-        as_of_date=c.as_of_date.isoformat(),
-        policy_version_id=str(c.policy_version_id),
-        customer=NamedRef(id=str(c.customer_id), name=c.customer.name),
-        created_at=c.created_at.isoformat(),
-    )
-
-
 def shop_today() -> datetime.date:
     return datetime.datetime.now(ZoneInfo(settings.SHOP_TIME_ZONE)).date()
-
-
-def _pk(raw: str) -> int | None:
-    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 18 else None
 
 
 def _locked_version_id(brand_id: int, type_id: int) -> int | None:
@@ -178,6 +138,21 @@ def admit_claim(
         if customer is None:
             raise validation_error("Choose a customer", "customer_id")
 
+        photo = None
+        if payload.photo_id is not None:
+            photo_pk = _pk(payload.photo_id)
+            photo = (
+                ClaimPhoto.objects.select_for_update()
+                .filter(pk=photo_pk, owner=user, claim__isnull=True, detached_at__isnull=True)
+                .first()
+                if photo_pk
+                else None
+            )
+            if photo is None:
+                raise validation_error(
+                    "The photo is no longer available. Upload it again.", "photo_id"
+                )
+
         version_id = _locked_version_id(brand.pk, kind.pk)
         if version_id is None:
             raise validation_error(
@@ -197,6 +172,9 @@ def admit_claim(
             )
             claim.claim_id = f"CL-{claim.pk:06d}"
             claim.save(update_fields=["claim_id"])
+            if photo is not None:
+                photo.claim = claim
+                photo.save(update_fields=["claim"])
         # Ids only: never a customer contact value.
         ctx.audit(
             target_type="claim",
@@ -208,6 +186,8 @@ def admit_claim(
                 "policy_version_id": str(version_id),
                 "brand_id": str(brand.pk),
                 "battery_type_id": str(kind.pk),
+                "has_photo": photo is not None,
+                "photo_id": str(photo.pk) if photo else None,
             },
         )
         return _out(claim)
@@ -262,3 +242,7 @@ def get_claim(request: HttpRequest, claim_id: str) -> dict[str, Any]:
 
 
 api.add_router("", router)
+
+from .photo_api import router as photo_router  # noqa: E402
+
+api.add_router("", photo_router)

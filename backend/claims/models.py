@@ -47,3 +47,28 @@ class Claim(models.Model):
 
     def __str__(self) -> str:
         return str(self.claim_id)
+
+
+class ClaimPhoto(models.Model):
+    """One image of the battery. Uploaded first, then attached to a claim; never served by path."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    claim = models.ForeignKey(Claim, null=True, on_delete=models.CASCADE, related_name="photos")
+    file = models.FileField(upload_to="claim-photos/")  # server-generated name
+    display_name = models.CharField(max_length=100)  # display text only, never a path
+    content_type = models.CharField(max_length=20)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+    detached_at = models.DateTimeField(null=True, blank=True)  # replaced or removed
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["claim"],
+                condition=models.Q(claim__isnull=False, detached_at__isnull=True),
+                name="claim_one_live_photo",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"photo {self.pk}"

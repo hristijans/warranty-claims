@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import { getClaim, type Claim } from '@/api/claims'
 import Banner from '@/components/Banner.vue'
+import ClaimPhoto from '@/components/ClaimPhoto.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const route = useRoute()
@@ -51,6 +52,7 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
         </div>
         <StatusBadge status="In progress" />
       </header>
+      <ClaimPhoto :claim="claim" @updated="claim = $event" />
       <p class="muted">Inspection starts here.</p>
     </template>
   </main>

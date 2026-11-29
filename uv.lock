@@ -140,6 +140,7 @@ dependencies = [
     { name = "django" },
     { name = "django-ninja" },
     { name = "engine" },
+    { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
 ]
@@ -150,6 +151,7 @@ requires-dist = [
     { name = "django", specifier = ">=5.2,<5.3" },
     { name = "django-ninja", specifier = ">=1.6" },
     { name = "engine", editable = "engine" },
+    { name = "pillow", specifier = ">=11" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2,<3" },
 ]

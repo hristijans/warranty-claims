@@ -9,3 +9,9 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     removeListener() {},
   })) as never
 }
+
+// jsdom has no object URLs; the photo preview asks for one.
+if (typeof URL !== 'undefined' && !URL.createObjectURL) {
+  URL.createObjectURL = () => 'blob:test-preview'
+  URL.revokeObjectURL = () => {}
+}

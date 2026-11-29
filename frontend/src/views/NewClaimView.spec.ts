@@ -71,7 +71,7 @@ describe('NewClaimView', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const post = calls.find((c) => c.method === 'POST')!
-    expect(await post.json()).toEqual({ brand_id: '1', battery_type_id: '2', serial_number: '  SN-1 ', purchase_date: '2025-01-01', customer_id: '5' })
+    expect(await post.json()).toEqual({ brand_id: '1', battery_type_id: '2', serial_number: '  SN-1 ', purchase_date: '2025-01-01', customer_id: '5', photo_id: null })
     expect(post.headers.get('Idempotency-Key')).toBeTruthy()
     await vi.waitFor(() => expect(wrapper.text()).toContain('CL-000009'))
   })
@@ -158,5 +158,76 @@ describe('NewClaimView', () => {
     await wrapper.get('form[aria-label="Customer"]').trigger('submit')
     await flushPromises()
     expect(wrapper.find('.chosen').text()).toContain('Ada Lovelace')
+  })
+
+  describe('photo', () => {
+    const png = () => new File(['x'], 'b.png', { type: 'image/png' })
+    async function pick(w: VueWrapper, file: File) {
+      const input = w.get('input[type=file]')
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+    }
+
+    it('rejects a wrong type or an oversize file without uploading', async () => {
+      const { wrapper, calls } = await open()
+      await pick(wrapper, new File(['x'], 'a.gif', { type: 'image/gif' }))
+      expect(wrapper.text()).toContain('File type not accepted (JPG or PNG).')
+      const big = new File(['x'], 'b.png', { type: 'image/png' })
+      Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+      await pick(wrapper, big)
+      expect(wrapper.text()).toContain('File is too large (max 10 MB).')
+      expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    })
+
+    it('keeps Admit disabled while uploading and sends the photo id with the claim', async () => {
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      const { wrapper, calls } = await open({
+        'POST /api/claim-photos': async () => {
+          await gate
+          return json(200, { ok: true, result: { id: '7', name: 'b.png', size: 1, content_type: 'image/png' } })
+        },
+        'POST /api/claims': ok(CLAIM),
+        'GET /api/claims/9': ok(CLAIM),
+      })
+      await fillAll(wrapper)
+      await pick(wrapper, png())
+      expect(submitBtn(wrapper).attributes('disabled')).toBeDefined()
+      release()
+      await flushPromises()
+      expect(submitBtn(wrapper).attributes('disabled')).toBeUndefined()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      const post = calls.filter((c) => c.method === 'POST' && new URL(c.url).pathname === '/api/claims')[0]!
+      expect((await post.json()).photo_id).toBe('7')
+    })
+
+    it('a failed upload shows Retry, keeps the form, and blocks Admit until it works', async () => {
+      let n = 0
+      const { wrapper } = await open({
+        'POST /api/claim-photos': () =>
+          n++ === 0 ? fail(503, 'Transient', 'Down')() : json(200, { ok: true, result: { id: '7', name: 'b.png', size: 1, content_type: 'image/png' } }),
+      })
+      await fillAll(wrapper)
+      await pick(wrapper, png())
+      expect(wrapper.text()).toContain('Upload failed. Try again.')
+      expect(submitBtn(wrapper).attributes('disabled')).toBeDefined()
+      expect((wrapper.get('input[aria-label="Serial number"]').element as HTMLInputElement).value).toBe('  SN-1 ')
+      await wrapper.findAll('button').find((b) => b.text() === 'Retry')!.trigger('click')
+      await flushPromises()
+      expect(submitBtn(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    it('removing the file clears it and admits without a photo', async () => {
+      const { wrapper } = await open({
+        'POST /api/claim-photos': ok({ id: '7', name: 'b.png', size: 1, content_type: 'image/png' }),
+      })
+      await fillAll(wrapper)
+      await pick(wrapper, png())
+      await wrapper.findAll('button').find((b) => b.text() === 'Remove file')!.trigger('click')
+      expect(wrapper.text()).not.toContain('b.png')
+      expect(submitBtn(wrapper).attributes('disabled')).toBeUndefined()
+    })
   })
 })
