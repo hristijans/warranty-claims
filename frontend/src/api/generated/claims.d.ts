@@ -554,6 +554,7 @@ export interface components {
             unit: string | null;
             /** Options */
             options: string[];
+            file?: components["schemas"]["PhotoOut"] | null;
         };
         /** QuestionOut */
         QuestionOut: {

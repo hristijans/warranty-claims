@@ -18,7 +18,8 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         cutoff = timezone.now() - GRACE
         stale = ClaimPhoto.objects.filter(
-            Q(claim__isnull=True, created_at__lt=cutoff) | Q(detached_at__lt=cutoff)
+            Q(claim__isnull=True, inspection__isnull=True, created_at__lt=cutoff)
+            | Q(detached_at__lt=cutoff)
         )
         removed = 0
         for photo in stale:

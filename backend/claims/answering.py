@@ -21,7 +21,7 @@ from engine import (
     evaluate_condition,
 )
 
-from .models import Answer, Claim, Evaluation, Inspection
+from .models import Answer, Claim, ClaimPhoto, Evaluation, Inspection
 
 SUPPORTED = {
     FactType.BOOLEAN,
@@ -75,6 +75,32 @@ def range_message(fact: Fact) -> str:
     if low:
         return f"Enter a value above {low}{unit}."
     return f"Enter a value below {high}{unit}."
+
+
+def take_file(raw: Any, user: Any) -> ClaimPhoto:
+    """The uploaded image an answer points at: the technician's own, unused and still live."""
+    number = (
+        int(raw)
+        if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 18
+        else None
+    )
+    photo = (
+        ClaimPhoto.objects.select_for_update()
+        .filter(
+            pk=number,
+            owner=user,
+            claim__isnull=True,
+            inspection__isnull=True,
+            detached_at__isnull=True,
+        )
+        .first()
+        if number
+        else None
+    )
+    if photo is None:
+        raise validation_error("The file is no longer available. Upload it again.", "value")
+    found: ClaimPhoto = photo
+    return found
 
 
 def clean_value(fact: Fact, raw: Any) -> Any:

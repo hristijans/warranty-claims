@@ -65,6 +65,10 @@ class ClaimPhoto(models.Model):
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     claim = models.ForeignKey(Claim, null=True, on_delete=models.CASCADE, related_name="photos")
+    # Set when the image answers a file question instead of being the claim's photo.
+    inspection = models.ForeignKey(
+        "Inspection", null=True, blank=True, on_delete=models.SET_NULL, related_name="files"
+    )
     file = models.FileField(upload_to="claim-photos/")  # server-generated name
     display_name = models.CharField(max_length=100)  # display text only, never a path
     content_type = models.CharField(max_length=20)

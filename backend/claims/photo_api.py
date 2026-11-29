@@ -200,6 +200,7 @@ def _owned_photo(photo_id: int, user: User) -> ClaimPhoto:
     photo: ClaimPhoto | None = (
         ClaimPhoto.objects.filter(pk=photo_id, detached_at__isnull=True)
         .exclude(claim__deleted_at__isnull=False)
+        .exclude(inspection__claim__deleted_at__isnull=False)
         .first()
     )
     if photo is None:

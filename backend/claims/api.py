@@ -360,6 +360,9 @@ def delete_claim(
         claim.save(update_fields=["deleted_at"])
         # The photo goes with the claim: detached now, removed by the 24-hour cleanup.
         ClaimPhoto.objects.filter(claim=claim, detached_at__isnull=True).update(detached_at=now)
+        ClaimPhoto.objects.filter(inspection__claim=claim, detached_at__isnull=True).update(
+            detached_at=now
+        )
         ctx.audit(
             target_type="claim",
             target_id=str(claim.pk),

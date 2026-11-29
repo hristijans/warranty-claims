@@ -1,11 +1,13 @@
+import datetime
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.core.management import call_command
 from django.test import Client
 from django.utils import timezone
 
-from claims.models import Answer, Claim, Evaluation, Inspection
+from claims.models import Answer, Claim, ClaimPhoto, Evaluation, Inspection
 from commands.models import AuditEntry, IdempotencyRecord
 from customers.models import Customer
 from engine import (
@@ -25,8 +27,9 @@ from engine import (
 )
 from policies.models import PolicyVersion
 from tests.test_approve import ctx  # noqa: F401
+from tests.test_claim_photos import _image, _upload
 from tests.test_claims import _tech, customer  # noqa: F401
-from tests.test_clauses import admin  # noqa: F401
+from tests.test_clauses import _storage, admin  # noqa: F401
 from tests.test_inspections import _claim, _start
 from tests.test_rules_authoring import Ctx
 
@@ -600,3 +603,141 @@ def test_audit_rows_never_hold_the_text(ctx: Ctx, customer: Customer) -> None:
     for entry in AuditEntry.objects.filter(command__in=["answer.submit", "answer.edit"]):
         dump = f"{entry.before} {entry.after} {entry.target_id}"
         assert "555" not in dump and "Hidden" not in dump and "Customer" not in dump
+
+
+def _file_rule_set() -> RuleSet:
+    swollen = Comparison(fact_id="swollen", op="eq", value=BooleanValue(value=True))
+    return RuleSet(
+        facts=(
+            Fact(id="shot", name="Terminal photo", type=FactType.FILE),
+            Fact(id="swollen", name="Swollen", type=FactType.BOOLEAN),
+        ),
+        questions=(
+            Question(
+                id="qf",
+                fact_id="shot",
+                text="Photo of the terminals",
+                order=1,
+                source_clause=CLAUSE,
+            ),
+            Question(
+                id="q1",
+                fact_id="swollen",
+                text="Is the case swollen?",
+                order=2,
+                source_clause=CLAUSE,
+            ),
+        ),
+        rules=(Rule(id="rr", condition=swollen, outcome=Outcome.REPLACE, source_clause=CLAUSE),),
+    )
+
+
+def _file_setup(ctx: Ctx, customer: Customer) -> tuple[Client, str]:
+    tech = _tech("t1")
+    claim = _claim(ctx, customer, tech)
+    version = PolicyVersion.objects.get(pk=Claim.objects.get().policy_version_id)
+    version.rule_set = _file_rule_set().model_dump(mode="json")
+    version.save()
+    return tech, str(_start(tech, claim).json()["result"]["id"])
+
+
+def _photo(tech: Client, key: str) -> str:
+    return str(_upload(tech, _image(), "terminal.png", key).json()["result"]["id"])
+
+
+def test_file_answer_stores_the_id_shows_the_name_and_audits_the_id_only(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech, ins = _file_setup(ctx, customer)
+    assert _state(tech, ins)["current"]["type"] == "file"
+    photo = _photo(tech, "u1")
+    state = _answer(tech, ins, "qf", photo, 0, "a").json()["result"]
+    row = state["answered"][0]
+    assert row["value"] == photo and row["file"] == {
+        "id": photo,
+        "name": "terminal.png",
+        "size": row["file"]["size"],
+        "content_type": "image/png",
+    }
+    assert state["current"]["id"] == "q1"
+    assert ClaimPhoto.objects.get(pk=photo).inspection_id == int(ins)
+    entry = AuditEntry.objects.get(command="answer.submit")
+    assert entry.after["file_id"] == photo and "terminal" not in f"{entry.before} {entry.after}"
+    # it is served to its owner by a signed URL, and to nobody else
+    url = tech.get(f"/api/claim-photos/{photo}/url").json()["result"]["url"]
+    assert tech.get(url).status_code == 200
+    assert _tech("t2").get(url).status_code == 403
+
+
+def test_file_answer_refuses_missing_used_foreign_and_bad_ids(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech, ins = _file_setup(ctx, customer)
+    other = _tech("t2")
+    foreign = _photo(other, "x")
+    for value in ("999999", "abc", foreign, True, ["1"], ""):
+        response = _answer(tech, ins, "qf", value, 0)
+        assert response.status_code == 422, value
+        assert (
+            response.json()["error"]["details"][0]["message"]
+            == "The file is no longer available. Upload it again."
+        )
+    photo = _photo(tech, "u1")
+    assert _answer(tech, ins, "qf", photo, 0, "a").status_code == 200
+    # an image already used by an answer cannot answer again
+    Answer.objects.all().delete()
+    Inspection.objects.update(answer_seq=0)
+    assert _answer(tech, ins, "qf", photo, 0, "b").status_code == 422
+    assert Answer.objects.count() == 0
+
+
+def test_non_images_never_become_files(ctx: Ctx, customer: Customer, _storage: None) -> None:
+    tech, _ = _file_setup(ctx, customer)
+    response = _upload(tech, b"not an image", "x.png", "bad")
+    assert response.status_code == 422 and ClaimPhoto.objects.count() == 0
+
+
+def test_replacing_a_file_supersedes_and_leaves_the_old_one_to_the_cleanup(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech, ins = _file_setup(ctx, customer)
+    first = _photo(tech, "u1")
+    _answer(tech, ins, "qf", first, 0, "a")
+    row = _state(tech, ins)["answered"][0]["answer_id"]
+    assert (
+        _edit(tech, ins, row, first, 1, "same").json()["result"]["answer_seq"] == 1
+    )  # same file: nothing
+    second = _photo(tech, "u2")
+    state = _edit(tech, ins, row, second, 1, "b").json()["result"]
+    assert state["answer_seq"] == 2 and state["answered"][0]["file"]["id"] == second
+    assert ClaimPhoto.objects.get(pk=first).detached_at is not None
+    assert ClaimPhoto.objects.get(pk=second).detached_at is None
+    old = timezone.now() - datetime.timedelta(hours=25)
+    ClaimPhoto.objects.filter(pk=first).update(detached_at=old)
+    call_command("cleanup_claim_photos")
+    assert set(ClaimPhoto.objects.values_list("pk", flat=True)) == {int(second)}
+
+
+def test_cleanup_keeps_a_file_that_answers_a_question(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech, ins = _file_setup(ctx, customer)
+    photo = _photo(tech, "u1")
+    _answer(tech, ins, "qf", photo, 0, "a")
+    ClaimPhoto.objects.update(created_at=timezone.now() - datetime.timedelta(hours=48))
+    call_command("cleanup_claim_photos")
+    assert ClaimPhoto.objects.filter(pk=photo).exists()
+
+
+def test_deleting_the_claim_stops_serving_answer_files(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech, ins = _file_setup(ctx, customer)
+    photo = _photo(tech, "u1")
+    _answer(tech, ins, "qf", photo, 0, "a")
+    claim = Claim.objects.get()
+    assert (
+        tech.delete(f"/api/claims/{claim.pk}", headers={"Idempotency-Key": "d"}).status_code == 200
+    )
+    assert ClaimPhoto.objects.get(pk=photo).detached_at is not None
+    assert tech.get(f"/api/claim-photos/{photo}/url").status_code == 404

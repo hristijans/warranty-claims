@@ -14,9 +14,10 @@ from commands.service import CommandContext, register_command, run_command
 from engine import FactType, NextQuestion
 
 from . import answering
+from .common import PhotoOut, photo_out
 from .common import pk as _pk
 from .inspection_api import _STARTABLE
-from .models import Answer, Inspection, Proposal, ProposalSource
+from .models import Answer, ClaimPhoto, Inspection, Proposal, ProposalSource
 
 router = Router()
 ANSWER_SUBMIT = register_command("answer.submit")
@@ -52,6 +53,7 @@ class AnsweredOut(Schema):
     value: bool | str | list[str]
     unit: str | None
     options: list[str]
+    file: PhotoOut | None = None  # the image of a file answer
 
 
 class StateOut(Schema):
@@ -69,6 +71,11 @@ class StateEnvelope(Schema):
     result: StateOut
 
 
+def _is_file(rule_set: Any, answer: Answer) -> bool:
+    fact = next((f for f in rule_set.facts if f.id == answer.fact_id), None)
+    return fact is not None and fact.type is FactType.FILE
+
+
 def _state(inspection: Inspection) -> StateOut:
     claim = inspection.claim
     rule_set = answering.rule_set_of(claim)
@@ -77,6 +84,16 @@ def _state(inspection: Inspection) -> StateOut:
     decision = answering.decide(claim, rule_set, answers)
     order = {q.id: q.order for q in rule_set.questions}
     rows: list[AnsweredOut] = []
+    files = {
+        str(p.pk): p
+        for p in ClaimPhoto.objects.filter(
+            pk__in=[
+                int(a.value)
+                for a in answers
+                if facts.get(a.fact_id) and facts[a.fact_id].type is FactType.FILE
+            ]
+        )
+    }
     for a in sorted(answers, key=lambda a: order.get(a.question_id, 0)):
         q = answering.question_of(rule_set, a.question_id)
         fact = facts.get(a.fact_id)
@@ -91,6 +108,9 @@ def _state(inspection: Inspection) -> StateOut:
                 value=a.value,
                 unit=fact.unit,
                 options=list(fact.options),
+                file=photo_out(files[a.value])
+                if fact.type is FactType.FILE and a.value in files
+                else None,
             )
         )
     current = None
@@ -174,7 +194,10 @@ def submit_answer(
         if not isinstance(decision, NextQuestion) or decision.question_id != payload.question_id:
             raise CommandError(ErrorCode.NOT_ASKABLE, "That question is not the current one.")
         fact = next(f for f in rule_set.facts if f.id == decision.fact_id)
-        value = answering.clean_value(fact, payload.value)
+        file = (
+            answering.take_file(payload.value, request.auth) if fact.type is FactType.FILE else None
+        )
+        value = str(file.pk) if file else answering.clean_value(fact, payload.value)
 
         proposal = Proposal.objects.create(
             inspection=inspection,
@@ -194,6 +217,9 @@ def submit_answer(
             value=value,
             seq=inspection.answer_seq,
         )
+        if file is not None:
+            file.inspection = inspection
+            file.save(update_fields=["inspection"])
         after = answering.decide(claim, rule_set, [*answers, answer])
         answering.persist_evaluation(inspection, claim, after, inspection.answer_seq)
         # Ids and counters only: no answer text beyond the fact id.
@@ -205,6 +231,7 @@ def submit_answer(
                 "answer_seq": inspection.answer_seq,
                 "answer_id": str(answer.pk),
                 "fact_id": fact.id,
+                **({"file_id": str(file.pk)} if file else {}),
             },
         )
         return _state(inspection)
@@ -256,7 +283,14 @@ def edit_answer(
         fact = next((f for f in rule_set.facts if f.id == old.fact_id), None)
         if fact is None:
             raise CommandError(ErrorCode.NOT_ASKABLE, "That answer is no longer current.")
-        value = answering.clean_value(fact, payload.value)
+        if fact.type is FactType.FILE:
+            if str(payload.value) == old.value:
+                return _state(inspection)
+            file = answering.take_file(payload.value, request.auth)
+            value = str(file.pk)
+        else:
+            file = None
+            value = answering.clean_value(fact, payload.value)
         if value == old.value:
             return _state(inspection)  # nothing changed: no new answer, no sequence bump
 
@@ -285,6 +319,16 @@ def edit_answer(
         for gone in dropped:
             gone.superseded_at = now
             gone.save(update_fields=["superseded_at"])
+        # Replaced and dropped files are removed by the 24-hour cleanup.
+        gone_files = [a.value for a in dropped if _is_file(rule_set, a)]
+        if fact.type is FactType.FILE:
+            gone_files.append(old.value)
+        if file is not None:
+            file.inspection = inspection
+            file.save(update_fields=["inspection"])
+        ClaimPhoto.objects.filter(
+            pk__in=[int(v) for v in gone_files], inspection=inspection, detached_at__isnull=True
+        ).update(detached_at=now)
         after = answering.decide(claim, rule_set, kept)
         answering.persist_evaluation(inspection, claim, after, inspection.answer_seq)
         ctx.audit(
@@ -296,6 +340,7 @@ def edit_answer(
                 "answer_id": str(new.pk),
                 "fact_id": fact.id,
                 "dropped": sorted(str(a.pk) for a in dropped),
+                **({"file_id": str(file.pk)} if file else {}),
             },
         )
         return _state(inspection)

@@ -12,6 +12,7 @@ import {
   type InspectionState,
 } from '@/api/claims'
 
+import AnswerFile from './AnswerFile.vue'
 import AnswerInput from './AnswerInput.vue'
 import Banner from './Banner.vue'
 
@@ -24,6 +25,7 @@ const draft = ref<string | string[]>('')
 const fieldError = ref<string>()
 const failure = ref<string>()
 const busy = ref(false)
+const uploading = ref(false)
 let key = newIdempotencyKey()
 
 // One row at a time can be edited; it has its own draft so the active card is untouched.
@@ -32,6 +34,7 @@ const editDraft = ref<string | string[]>('')
 const editError = ref<string>()
 const editFailure = ref<string>()
 const saving = ref(false)
+const editUploading = ref(false)
 let editKey = newIdempotencyKey()
 
 type Value = boolean | string | string[]
@@ -39,7 +42,7 @@ const isList = (type?: string) => type === 'choice' || type === 'multi_choice'
 const emptyDraft = (type?: string): string | string[] => (isList(type) ? [] : '')
 /** The text or list the input edits, from a stored value. */
 const toDraft = (type: string, value: Value): string | string[] =>
-  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : type === 'choice' ? [String(value)] : Array.isArray(value) ? [...value] : String(value)
+  type === 'file' ? '' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : type === 'choice' ? [String(value)] : Array.isArray(value) ? [...value] : String(value)
 /** The value to send. */
 const toValue = (type: string, d: string | string[]): Value =>
   type === 'boolean' ? d === 'Yes' : type === 'choice' ? (d as string[])[0] ?? '' : type === 'multi_choice' ? (d as string[]) : (d as string)
@@ -62,14 +65,15 @@ watch(() => props.inspectionId, () => { state.value = undefined; reset(); cancel
 
 function reset() {
   draft.value = emptyDraft(current.value?.type)
+  uploading.value = false
   fieldError.value = undefined
   failure.value = undefined
   key = newIdempotencyKey()
 }
 
 const current = computed(() => state.value?.current ?? null)
-const supported = computed(() => ['boolean', 'number', 'choice', 'multi_choice', 'text'].includes(current.value?.type ?? ''))
-const ready = computed(() => filled(draft.value))
+const supported = computed(() => ['boolean', 'number', 'choice', 'multi_choice', 'text', 'file'].includes(current.value?.type ?? ''))
+const ready = computed(() => filled(draft.value) && !uploading.value)
 
 /** Stale or not-askable means someone moved the inspection on: show where it really is. */
 async function resync(set: (m: string) => void) {
@@ -124,7 +128,7 @@ function cancel() {
 async function save(row: AnsweredRow) {
   const s = state.value
   if (!s || saving.value) return
-  if (sameDraft(editDraft.value, toDraft(row.type, row.value))) return cancel() // unchanged: nothing to save
+  if (row.type !== 'file' && sameDraft(editDraft.value, toDraft(row.type, row.value))) return cancel() // unchanged: nothing to save
   saving.value = true
   editError.value = undefined
   editFailure.value = undefined
@@ -181,6 +185,7 @@ async function save(row: AnsweredRow) {
                 :type="a.type"
                 :options="a.options"
                 :unit="a.unit"
+                v-model:uploading="editUploading"
                 :error="editError"
                 :disabled="saving"
                 :label="`Edit answer: ${a.text}`"
@@ -190,14 +195,15 @@ async function save(row: AnsweredRow) {
               <div class="actions">
                 <span v-if="saving" class="muted">Saving...</span>
                 <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="cancel" />
-                <Button label="Save" type="button" :disabled="saving || !filled(editDraft)" @click="save(a)" />
+                <Button label="Save" type="button" :disabled="saving || editUploading || !filled(editDraft)" @click="save(a)" />
               </div>
             </div>
           </template>
           <template v-else>
             <span class="q">{{ a.text }}</span>
             <span class="right">
-              <strong :class="['a', { mono: a.type === 'number', prose: a.type === 'text' }]">{{ display(a.value, a.unit) }}</strong>
+              <AnswerFile v-if="a.file" :file="a.file" />
+              <strong v-else :class="['a', { mono: a.type === 'number', prose: a.type === 'text' }]">{{ display(a.value, a.unit) }}</strong>
               <button v-if="state.editable && !editing" type="button" class="link" :aria-label="`Edit answer: ${a.text}`" @click="edit(a)">Edit</button>
             </span>
           </template>
@@ -211,6 +217,8 @@ async function save(row: AnsweredRow) {
             :options="current.options"
             :unit="current.unit"
             :help="current.help"
+            :key="current.id"
+            v-model:uploading="uploading"
             :error="fieldError"
             :disabled="busy"
             label="Answer"

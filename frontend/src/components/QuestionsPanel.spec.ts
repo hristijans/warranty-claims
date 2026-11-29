@@ -374,4 +374,75 @@ describe('QuestionsPanel', () => {
       expect(wrapper.get('.question-row strong').text()).toBe('second')
     })
   })
+
+  describe('file questions', () => {
+    const shot = { id: 'qf', text: 'Photo of the terminals', type: 'file', unit: null, help: null, options: [] }
+    const fileRow = (id: string, fileId: string, name: string) => ({
+      ...rowOf(id, 'qf', 'Photo of the terminals', 'file', fileId),
+      file: { id: fileId, name, size: 10, content_type: 'image/png' },
+    })
+    const url = (id: string) => ({ [`GET /api/claim-photos/${id}/url`]: ok({ url: `/api/claim-photos/file/${id}` }) })
+    async function choose(w: VueWrapper, name = 'terminal.png') {
+      const input = w.get('input[type=file]')
+      Object.defineProperty(input.element, 'files', { value: [new File(['x'], name, { type: 'image/png' })], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+    }
+
+    it('keeps Next disabled until the upload has finished, then answers with the file id', async () => {
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ current: shot }),
+        'POST /api/claim-photos': async () => {
+          await gate
+          return json(200, { ok: true, result: { id: '7', name: 'terminal.png', size: 10, content_type: 'image/png' } })
+        },
+        'POST /api/inspections/1/answers': ok({ answer_seq: 1, done: true, current: null, answered: [fileRow('5', '7', 'terminal.png')] }),
+        ...url('7'),
+      })
+      expect(next(wrapper).attributes('disabled')).toBeDefined()
+      await choose(wrapper)
+      expect(next(wrapper).attributes('disabled')).toBeDefined() // still uploading
+      release()
+      await flushPromises()
+      expect(next(wrapper).attributes('disabled')).toBeUndefined()
+      await next(wrapper).trigger('click')
+      await flushPromises()
+      const post = calls.filter((c) => c.method === 'POST').at(-1)!
+      expect(await post.clone().json()).toEqual({ question_id: 'qf', value: '7', expected_answer_seq: 0 })
+      expect(wrapper.get('.question-row .answer-file').text()).toContain('terminal.png')
+      expect(wrapper.get('.question-row img.thumb').attributes('src')).toBe('/api/claim-photos/file/7')
+    })
+
+    it('shows the upload refusal and keeps Next disabled', async () => {
+      const message = 'That file is not a valid image.'
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': ok({ current: shot }),
+        'POST /api/claim-photos': fail(422, 'Validation', message, [{ field: 'file', message }]),
+      })
+      await choose(wrapper)
+      expect(wrapper.text()).toContain(message)
+      expect(next(wrapper).attributes('disabled')).toBeDefined()
+    })
+
+    it('replaces a file from the row: Save needs a new upload first', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok({ answer_seq: 1, done: true, current: null, answered: [fileRow('5', '7', 'old.png')] }),
+        'POST /api/claim-photos': ok({ id: '8', name: 'new.png', size: 10, content_type: 'image/png' }),
+        'PUT /api/inspections/1/answers/5': ok({ answer_seq: 2, done: true, current: null, answered: [fileRow('6', '8', 'new.png')] }),
+        ...url('7'),
+        ...url('8'),
+      })
+      await wrapper.get('button.link').trigger('click')
+      const save = () => wrapper.findAll('button').find((b) => b.text() === 'Save')!
+      expect(save().attributes('disabled')).toBeDefined()
+      await choose(wrapper, 'new.png')
+      expect(save().attributes('disabled')).toBeUndefined()
+      await save().trigger('click')
+      await flushPromises()
+      expect(await calls.find((c) => c.method === 'PUT')!.clone().json()).toEqual({ value: '8', expected_answer_seq: 1 })
+      expect(wrapper.get('.question-row .answer-file').text()).toContain('new.png')
+    })
+  })
 })

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import InputText from 'primevue/inputtext'
 import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 
 import OptionChips from './OptionChips.vue'
+import PhotoUpload from './PhotoUpload.vue'
 
 /** The input for one question: Yes/No chips or a mono number with its unit. Draft is text. */
 /** Above this many options a list replaces the chips. */
@@ -22,6 +24,9 @@ const props = defineProps<{
 }>()
 /** Text for yes/no and numbers; a list of options for the choice types. */
 const draft = defineModel<string | string[]>({ required: true })
+/** True while a chosen image is still uploading. */
+const uploading = defineModel<boolean>('uploading', { default: false })
+const uploadError = ref<string>()
 const emit = defineEmits<{ enter: [] }>()
 </script>
 
@@ -97,6 +102,15 @@ const emit = defineEmits<{ enter: [] }>()
       <p :class="['counter', { over: typeof draft === 'string' && draft.trim().length > MAX_TEXT }]" aria-live="polite">
         {{ typeof draft === 'string' ? draft.trim().length : 0 }} / {{ MAX_TEXT }}
       </p>
+    </template>
+    <template v-else-if="props.type === 'file'">
+      <PhotoUpload
+        :model-value="typeof draft === 'string' && draft ? draft : null"
+        v-model:uploading="uploading"
+        @update:model-value="draft = $event ?? ''; uploadError = undefined"
+        @failed="uploadError = $event"
+      />
+      <p v-if="uploadError" class="error" role="alert">{{ uploadError }}</p>
     </template>
     <p v-else class="help">This kind of question is answered in a later release.</p>
     <p v-if="props.error" class="error" role="alert">{{ props.error }}</p>
