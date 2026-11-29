@@ -85,4 +85,33 @@ describe('ClaimPhoto', () => {
     ])
     expect(wrapper.emitted('updated')![0]).toEqual([updated])
   })
+
+  it('fetches a fresh signed URL when the full image opens', async () => {
+    const { wrapper, calls } = open(claim({ photo: withPhoto }))
+    await flushPromises()
+    await wrapper.get('button.thumb-link').trigger('click')
+    await flushPromises()
+    expect(calls.filter((c) => c.url.includes('/api/claim-photos/7/url'))).toHaveLength(2)
+  })
+
+  it('Retry after a failed removal repeats the removal with the same key', async () => {
+    let n = 0
+    const { wrapper, calls } = open(claim({ photo: withPhoto }), {
+      'DELETE /api/claims/9/photo': () =>
+        n++ === 0 ? json(503, { ok: false, error: { code: 'Transient', message: 'Down', details: null } }) : json(200, { ok: true, result: claim() }),
+    })
+    await flushPromises()
+    await button(wrapper, 'Remove photo')!.trigger('click')
+    await flushPromises()
+    const dialog = document.body.querySelector('[role=dialog]')!
+    ;[...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Remove photo')!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Down')
+    await button(wrapper, 'Retry')!.trigger('click')
+    await flushPromises()
+    const dels = calls.filter((c) => c.method === 'DELETE')
+    expect(dels).toHaveLength(2)
+    expect(dels[1]!.headers.get('Idempotency-Key')).toBe(dels[0]!.headers.get('Idempotency-Key'))
+    expect(wrapper.emitted('updated')).toHaveLength(1)
+  })
 })

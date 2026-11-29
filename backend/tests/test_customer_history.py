@@ -96,3 +96,26 @@ def test_claim_cannot_be_admitted_for_a_deleted_customer(ctx: Ctx, customer: Cus
     brand, kind = _active(ctx)
     _del(ctx.client, customer.pk)
     assert _admit(_tech("t1"), _body(brand, kind, customer)).status_code == 422
+
+
+def test_deleted_customer_is_absent_from_the_unfiltered_list(ctx: Ctx, customer: Customer) -> None:
+    other = Customer.objects.create(kind="person", name="Other", phone="123456", email="o@x.co")
+    _del(ctx.client, customer.pk)
+    names = [c["name"] for c in ctx.client.get("/api/customers").json()["result"]["items"]]
+    assert names == [other.name]
+
+
+def test_customer_list_size_is_honoured_and_capped(ctx: Ctx) -> None:
+    for i in range(30):
+        Customer.objects.create(kind="person", name=f"C{i:02}", phone="123456", email="c@x.co")
+    assert len(ctx.client.get("/api/customers", {"size": 10}).json()["result"]["items"]) == 10
+    assert len(ctx.client.get("/api/customers", {"size": 1000}).json()["result"]["items"]) == 25
+    assert ctx.client.get("/api/customers", {"q": "\x00"}).status_code == 200
+
+
+def test_overlong_phone_is_a_validation_error(ctx: Ctx) -> None:
+    body = {"kind": "person", "name": "A", "phone": "1-2-3-4-5-6" + "-" * 45, "email": "a@x.co"}
+    res = ctx.client.post(
+        "/api/customers", body, content_type="application/json", headers={"Idempotency-Key": "p"}
+    )
+    assert res.status_code == 422

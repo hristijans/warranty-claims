@@ -1,9 +1,7 @@
-import datetime
 from typing import Any
 
 import pytest
 from django.test import Client
-from django.utils import timezone
 
 from claims.models import Claim, ClaimPhoto
 from commands.models import AuditEntry
@@ -138,4 +136,21 @@ def test_non_owner_cannot_delete_or_open(ctx: Ctx, customer: Customer) -> None:
     assert other.get(f"/api/claims/{cid}").status_code == 403
     assert other.get("/api/claims").json()["result"]["total"] == 0
     assert Claim.objects.get(pk=cid).deleted_at is None
-    assert datetime.date.today() and timezone.now()
+
+
+def test_search_cannot_reach_other_technicians_and_survives_nul(
+    ctx: Ctx, customer: Customer
+) -> None:
+    mine, theirs = _tech("t1"), _tech("t2")
+    brand, kind = _active(ctx)
+    _admit(theirs, _body(brand, kind, customer, serial_number="THEIR-SERIAL"), "x")
+    their_id = Claim.objects.get().claim_id
+    for term in ("THEIR-SERIAL", their_id, "sam secret"):
+        assert mine.get("/api/claims", {"q": term}).json()["result"]["total"] == 0
+    assert mine.get("/api/claims", {"q": "\x00"}).status_code == 200
+    assert (
+        mine.get(
+            "/api/claims/serial-count", {"brand_id": str(brand.pk), "serial": "\x00"}
+        ).status_code
+        == 200
+    )

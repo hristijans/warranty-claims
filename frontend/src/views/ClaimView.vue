@@ -64,7 +64,7 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
         <StatusBadge status="In progress" />
       </header>
       <ClaimPhoto :claim="claim" @updated="claim = $event" />
-      <div v-if="claim.status === 'opened'" class="actions">
+      <div v-if="['opened', 'gathering_evidence'].includes(claim.status)" class="actions">
         <Button label="Delete" severity="secondary" size="small" type="button" @click="remover?.ask(claim.id)" />
       </div>
       <ClaimDelete ref="remover" @deleted="router.push('/claims')" />

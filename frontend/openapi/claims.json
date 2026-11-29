@@ -629,7 +629,6 @@
             "type": "string"
           },
           "status": {
-            "const": "opened",
             "title": "Status",
             "type": "string"
           },

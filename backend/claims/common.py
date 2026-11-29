@@ -22,7 +22,7 @@ class NamedRef(Schema):
 class ClaimOut(Schema):
     id: str
     claim_id: str
-    status: Literal["opened"]
+    status: str
     brand: NamedRef
     battery_type: NamedRef
     serial_number: str
@@ -52,7 +52,7 @@ def out(c: Claim) -> ClaimOut:
     return ClaimOut(
         id=str(c.pk),
         claim_id=str(c.claim_id),
-        status="opened",
+        status=c.status,
         brand=NamedRef(id=str(c.brand_id), name=c.brand.name),
         battery_type=NamedRef(id=str(c.battery_type_id), name=c.battery_type.name),
         serial_number=c.serial_number,

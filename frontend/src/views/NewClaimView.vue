@@ -57,14 +57,22 @@ watch([categoryId, brandId], () => {
 
 // Does the pair have an Active policy? Asked whenever the pair changes.
 const covered = ref<boolean | null>(null)
+const coverError = ref<string>()
 let coverGen = 0
-watch([brandId, typeId], async ([b, t]) => {
+async function checkCover() {
+  const b = brandId.value
+  const t = typeId.value
   covered.value = null
+  coverError.value = undefined
   if (!b || !t) return
   const mine = ++coverGen
+  coverError.value = undefined
   const res = await policyCovered(b, t)
-  if (mine === coverGen && res.ok) covered.value = res.result.covered
-})
+  if (mine !== coverGen) return
+  if (res.ok) covered.value = res.result.covered
+  else coverError.value = res.error.message
+}
+watch([brandId, typeId], checkCover)
 const pairNames = computed(
   () => `${brands.value.find((b) => b.id === brandId.value)?.name ?? ''} / ${types.value.find((t) => t.id === typeId.value)?.name ?? ''}`,
 )
@@ -82,7 +90,9 @@ async function checkSerial() {
 }
 watch(brandId, checkSerial)
 
-const today = new Date().toISOString().slice(0, 10)
+// Local calendar date; the server applies the shop's own zone and has the final say.
+const now = new Date()
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 const canAdmit = computed(
   () =>
     !!typeId.value && !!serial.value.trim() && !!purchased.value && !!customer.value && covered.value === true && !photoBusy.value,
@@ -122,6 +132,7 @@ async function admit() {
       const m = fieldMessage(res.error, f)
       if (m) placed[f] = m
     }
+    if (placed.photo_id) photoId.value = null
     if (Object.keys(placed).length) errors.value = placed
     else saveError.value = res.error.message
   } else {
@@ -150,6 +161,7 @@ async function admit() {
         <Select v-model="typeId" :options="typeOptions" option-label="name" option-value="id" aria-label="Battery type" placeholder="Choose a battery type" :disabled="!brandId || !categoryId" />
         <small v-if="errors.battery_type_id" class="error" role="alert">{{ errors.battery_type_id }}</small>
       </label>
+      <Banner v-if="coverError" variant="danger" :message="coverError" :action="{ label: 'Retry' }" @action="checkCover" />
       <Banner v-if="covered === false" variant="warning" :message="`No active policy for ${pairNames}. Ask an admin to approve one.`" />
 
       <label class="field">

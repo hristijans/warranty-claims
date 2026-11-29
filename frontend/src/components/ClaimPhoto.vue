@@ -27,17 +27,22 @@ const confirmRemove = ref(false)
 let attach: { photo: string; key: string } | null = null
 let loadGen = 0
 
-watch(
-  () => photo.value?.id,
-  async (id) => {
-    const mine = ++loadGen
+// The signed URL lives five minutes, so it is fetched again whenever the photo changes or the
+// full image is opened.
+async function fetchUrl(id: string | undefined) {
+  const mine = ++loadGen
+  if (!id) {
     src.value = undefined
-    if (!id) return
-    const res = await photoUrl(id)
-    if (mine === loadGen && res.ok) src.value = res.result.url
-  },
-  { immediate: true },
-)
+    return
+  }
+  const res = await photoUrl(id)
+  if (mine === loadGen && res.ok) src.value = res.result.url
+}
+watch(() => photo.value?.id, (id) => void fetchUrl(id), { immediate: true })
+async function openZoom() {
+  await fetchUrl(photo.value?.id)
+  zoom.value = true
+}
 
 async function attachPending() {
   if (!pending.value) return
@@ -53,6 +58,7 @@ async function attachPending() {
     emit('updated', res.result)
   } else {
     error.value = res.error.message
+    retry = attachPending
     if (res.error.code !== 'Transient') attach = null
   }
 }
@@ -60,17 +66,34 @@ watch(pending, (id) => {
   if (id) void attachPending()
 })
 
+let removeKey = ''
+let removing = false
 async function remove() {
-  const res = await removePhoto(props.claim.id, newIdempotencyKey())
-  if (res.ok) emit('updated', res.result)
-  else error.value = res.error.message
+  if (removing) return
+  removing = true
+  if (!removeKey) removeKey = newIdempotencyKey()
+  error.value = undefined
+  const res = await removePhoto(props.claim.id, removeKey)
+  removing = false
+  if (res.ok) {
+    removeKey = ''
+    emit('updated', res.result)
+  } else {
+    error.value = res.error.message
+    retry = remove
+    if (res.error.code !== 'Transient') removeKey = ''
+  }
+}
+let retry: () => unknown = attachPending
+function retryLast() {
+  void retry()
 }
 </script>
 
 <template>
   <section class="claim-photo" aria-label="Photo">
     <div v-if="photo" class="current">
-      <button v-if="src" type="button" class="thumb-link" aria-label="Photo" @click="zoom = true">
+      <button v-if="src" type="button" class="thumb-link" aria-label="Photo" @click="openZoom">
         <img class="thumb" :src="src" alt="Battery photo thumbnail" />
       </button>
       <span class="muted">{{ photo.name }}</span>
@@ -87,7 +110,7 @@ async function remove() {
         <Button label="Cancel" severity="secondary" size="small" type="button" :disabled="busy" @click="editing = false" />
       </div>
     </template>
-    <Banner v-if="error" variant="danger" :message="error" :action="photo || pending ? { label: 'Retry' } : undefined" @action="attachPending" />
+    <Banner v-if="error" variant="danger" :message="error" :action="photo || pending ? { label: 'Retry' } : undefined" @action="retryLast" />
 
     <Dialog v-model:visible="zoom" modal header="Photo" :draggable="false" dismissable-mask>
       <img v-if="src" class="full" :src="src" alt="Battery photo" />

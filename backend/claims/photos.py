@@ -8,10 +8,14 @@ from django.core import signing
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
-MAX_PIXELS = 60_000_000
+MAX_PIXELS = 25_000_000
 URL_MAX_AGE_SECONDS = 300
 _SALT = "claims.photo"
-_FORMATS = {"JPEG": ("image/jpeg", "jpg"), "PNG": ("image/png", "png")}
+_FORMATS = {
+    "JPEG": ("image/jpeg", "jpg"),
+    "MPO": ("image/jpeg", "jpg"),  # multi-picture JPEG from some phones
+    "PNG": ("image/png", "png"),
+}
 
 
 @dataclass(frozen=True)
@@ -42,7 +46,7 @@ def clean(raw: bytes) -> CleanPhoto:
             image.load()
             upright = ImageOps.exif_transpose(image) or image
             out = io.BytesIO()
-            if fmt == "JPEG":
+            if fmt in ("JPEG", "MPO"):
                 upright.convert("RGB").save(out, "JPEG", quality=90)
             else:
                 upright.save(out, "PNG")

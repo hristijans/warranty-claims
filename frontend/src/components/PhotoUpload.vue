@@ -54,6 +54,13 @@ function clear() {
   failed.value = false
   setPreview(null)
 }
+watch(photoId, (id, prev) => {
+  if (id === null && prev !== null && file.value && !uploading.value) {
+    file.value = null
+    failed.value = false
+    setPreview(null)
+  }
+})
 watch([file, photoId, uploading, failed], () => {
   incomplete.value = file.value !== null && photoId.value === null
 })

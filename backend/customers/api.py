@@ -119,6 +119,8 @@ def _clean(kind: str, p: CustomerPatch | CustomerIn) -> dict[str, str]:
     if not company:
         contact = ""
     phone = _text(p.phone, "phone", "Phone", required=True)
+    if len(phone) > 40:
+        raise validation_error("Phone is too long", "phone")
     digits = sum(ch.isdigit() for ch in phone)
     if not _PHONE.match(phone) or not 6 <= digits <= 20:
         raise validation_error("Phone must have 6 to 20 digits", "phone")
@@ -152,7 +154,7 @@ def _customer(customer_id: str, *, lock: bool = False) -> Customer:
 @router.get("/customers", response={200: CustomerPageEnvelope}, auth=_signed_in)
 def list_customers(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
     qs = Customer.objects.all()
-    term = params.q.strip()
+    term = params.q.replace("\x00", "").strip()
     if term:
         qs = qs.filter(
             Q(name__icontains=term)

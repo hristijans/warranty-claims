@@ -191,11 +191,8 @@ export interface components {
             id: string;
             /** Claim Id */
             claim_id: string;
-            /**
-             * Status
-             * @constant
-             */
-            status: "opened";
+            /** Status */
+            status: string;
             brand: components["schemas"]["NamedRef"];
             battery_type: components["schemas"]["NamedRef"];
             /** Serial Number */

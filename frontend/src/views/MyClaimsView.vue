@@ -58,7 +58,7 @@ const go = (n: number) => {
   void load()
 }
 const open = (e: { data: ClaimRow }) => router.push(`/claims/${e.data.id}`)
-const deletable = (c: ClaimRow) => statusLabel(c.status) === 'In progress'
+const deletable = (c: ClaimRow) => ['opened', 'gathering_evidence'].includes(c.status)
 const newClaim = () => router.push('/claims/new')
 </script>
 

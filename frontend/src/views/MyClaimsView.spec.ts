@@ -99,4 +99,13 @@ describe('MyClaimsView', () => {
     expect(wrapper.text()).toContain('Completed')
     expect(wrapper.find('button[aria-label="Delete CL-000001"]').exists()).toBe(false)
   })
+
+  it('offers Delete only on claims that are in progress or gathering evidence', async () => {
+    const { wrapper } = await open({
+      'GET /api/claims': page([row(1, 'opened'), row(2, 'gathering_evidence'), row(3, 'awaiting_admin_decision')]),
+    })
+    expect(wrapper.find('button[aria-label="Delete CL-000001"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Delete CL-000002"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Delete CL-000003"]').exists()).toBe(false)
+  })
 })

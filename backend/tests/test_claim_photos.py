@@ -211,3 +211,40 @@ def test_cleanup_removes_orphans_and_detached_after_a_day(
     import os
 
     assert not os.path.exists(path)
+
+
+def test_expired_or_tampered_token_is_refused(
+    ctx: Ctx, customer: Customer, _storage: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from claims import photos
+
+    tech = _tech("t1")
+    _, claim_id = _claim(ctx, customer, tech)
+    photo = _upload(tech, _image()).json()["result"]["id"]
+    _set(tech, claim_id, photo, "s1")
+    url = tech.get(f"/api/claim-photos/{photo}/url").json()["result"]["url"]
+    assert tech.get(url[:-2] + "xx").status_code == 404
+    monkeypatch.setattr(photos, "URL_MAX_AGE_SECONDS", -1)
+    assert tech.get(url).status_code == 404
+
+
+def test_deleted_claim_photo_is_not_served_and_is_cleaned_up(
+    ctx: Ctx, customer: Customer, _storage: None
+) -> None:
+    tech = _tech("t1")
+    _, claim_id = _claim(ctx, customer, tech)
+    photo = _upload(tech, _image()).json()["result"]["id"]
+    _set(tech, claim_id, photo, "s1")
+    url = tech.get(f"/api/claim-photos/{photo}/url").json()["result"]["url"]
+    tech.delete(f"/api/claims/{claim_id}", headers={"Idempotency-Key": "del"})
+    assert tech.get(f"/api/claim-photos/{photo}/url").status_code == 404
+    assert tech.get(url).status_code == 404
+    assert ClaimPhoto.objects.get(pk=photo).detached_at is not None
+
+
+@pytest.mark.parametrize("fmt", ["GIF", "BMP", "WEBP"])
+def test_real_images_of_other_formats_are_rejected(ctx: Ctx, _storage: None, fmt: str) -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(out, fmt)
+    assert _upload(_tech("t1"), out.getvalue()).status_code == 422
+    assert ClaimPhoto.objects.count() == 0

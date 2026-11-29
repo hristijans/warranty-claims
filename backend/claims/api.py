@@ -226,7 +226,7 @@ def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any
     qs = Claim.objects.select_related("brand", "battery_type", "customer").filter(
         owner=request.auth
     )
-    term = params.q.strip()
+    term = params.q.replace("\x00", "").strip()
     if term:
         qs = qs.filter(
             Q(claim_id__icontains=term)
@@ -285,7 +285,7 @@ def claims_by_customer(request: HttpRequest, params: Query[ByCustomerQuery]) -> 
 def serial_count(request: HttpRequest, params: Query[SerialQuery]) -> dict[str, Any]:
     """Live claims sharing this serial on the brand. A count only: no ids, owners or links."""
     brand_pk = _pk(params.brand_id)
-    serial = params.serial.strip()
+    serial = params.serial.replace("\x00", "").strip()
     count = 0
     if brand_pk and serial:
         count = (
@@ -340,7 +340,7 @@ def delete_claim(
     def handle(ctx: CommandContext) -> ClaimOut:
         pk = _pk(claim_id)
         claim = (
-            Claim.objects.select_for_update()
+            Claim.objects.select_for_update(of=("self",))
             .select_related("brand", "battery_type", "customer")
             .filter(pk=pk)
             .first()
@@ -355,8 +355,11 @@ def delete_claim(
         if status not in _DELETABLE:
             label = _STATUS_LABEL.get(status, status)
             raise validation_error(f"A claim that is {label} cannot be deleted.")
-        claim.deleted_at = timezone.now()
+        now = timezone.now()
+        claim.deleted_at = now
         claim.save(update_fields=["deleted_at"])
+        # The photo goes with the claim: detached now, removed by the 24-hour cleanup.
+        ClaimPhoto.objects.filter(claim=claim, detached_at__isnull=True).update(detached_at=now)
         ctx.audit(
             target_type="claim",
             target_id=str(claim.pk),

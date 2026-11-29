@@ -197,9 +197,11 @@ def remove_photo(
 
 
 def _owned_photo(photo_id: int, user: User) -> ClaimPhoto:
-    photo: ClaimPhoto | None = ClaimPhoto.objects.filter(
-        pk=photo_id, detached_at__isnull=True
-    ).first()
+    photo: ClaimPhoto | None = (
+        ClaimPhoto.objects.filter(pk=photo_id, detached_at__isnull=True)
+        .exclude(claim__deleted_at__isnull=False)
+        .first()
+    )
     if photo is None:
         raise Http404
     if photo.owner_id != user.pk:

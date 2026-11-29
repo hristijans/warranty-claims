@@ -230,4 +230,36 @@ describe('NewClaimView', () => {
       expect(submitBtn(wrapper).attributes('disabled')).toBeUndefined()
     })
   })
+
+  it('picking a listed customer shows name, tag and contact and enables Admit', async () => {
+    const { wrapper } = await open({
+      'GET /api/customers': ok({
+        items: [CUSTOMER, { ...CUSTOMER, id: '6', kind: 'company', name: 'Acme Ltd', contact_person: 'Bo' }],
+        total: 2, page: 1, page_size: 10,
+      }),
+    })
+    await wrapper.get('input[aria-label="Find customer"]').setValue('a')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    const rows = wrapper.findAll('ul button')
+    expect(rows[0]!.text()).toContain('Person')
+    expect(rows[1]!.text()).toContain('Company')
+    expect(rows[1]!.text()).toContain('Bo')
+    await rows[1]!.trigger('click')
+    expect(wrapper.get('.chosen').text()).toContain('Acme Ltd')
+  })
+
+  it('a failing policy check shows a danger banner with Retry', async () => {
+    let n = 0
+    const { wrapper } = await open({
+      'GET /api/claims/policy-check': () => (n++ === 0 ? fail(503, 'Transient', 'Down')() : json(200, { ok: true, result: { covered: true } })),
+    })
+    await choose(wrapper, 'Category', '1')
+    await choose(wrapper, 'Brand', '1')
+    await choose(wrapper, 'Battery type', '2')
+    expect(wrapper.text()).toContain('Down')
+    await wrapper.findAll('button').find((b) => b.text() === 'Retry')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Down')
+  })
 })
