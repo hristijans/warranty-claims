@@ -596,6 +596,108 @@
           }
         }
       }
+    },
+    "/api/claims/{claim_id}/inspections": {
+      "get": {
+        "operationId": "claims_inspection_api_list_inspections",
+        "summary": "List Inspections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionListEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "claims_inspection_api_start_inspection",
+        "summary": "Start Inspection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -1184,6 +1286,120 @@
           "result"
         ],
         "title": "PhotoUrlEnvelope",
+        "type": "object"
+      },
+      "InspectionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "InspectionList",
+        "type": "object"
+      },
+      "InspectionListEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/InspectionList"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "InspectionListEnvelope",
+        "type": "object"
+      },
+      "InspectionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "form",
+              "chat"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "claim_id",
+          "number",
+          "label",
+          "mode",
+          "answered",
+          "created_at"
+        ],
+        "title": "InspectionOut",
+        "type": "object"
+      },
+      "InspectionEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/InspectionOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "InspectionEnvelope",
+        "type": "object"
+      },
+      "StartIn": {
+        "properties": {
+          "mode": {
+            "default": "form",
+            "enum": [
+              "form",
+              "chat"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "StartIn",
         "type": "object"
       }
     }

@@ -2,12 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { getClaim, type Claim } from '@/api/claims'
+import { getClaim, listInspections, type Claim, type Inspection } from '@/api/claims'
 import Banner from '@/components/Banner.vue'
 import Button from 'primevue/button'
 
 import ClaimDelete from '@/components/ClaimDelete.vue'
 import ClaimPhoto from '@/components/ClaimPhoto.vue'
+import InspectionStart from '@/components/InspectionStart.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const route = useRoute()
@@ -18,13 +19,19 @@ const claim = ref<Claim | null>(null)
 const loading = ref(true)
 const error = ref<string>()
 const forbidden = ref(false)
+const attempts = ref<Inspection[]>([])
+const working = computed(() => attempts.value[attempts.value.length - 1])
+const canStart = computed(() => !!claim.value && ['opened', 'gathering_evidence'].includes(claim.value.status))
 
 async function load() {
   loading.value = true
   error.value = undefined
   const res = await getClaim(String(route.params.id))
-  if (res.ok) claim.value = res.result
-  else if (res.error.code === 'ForbiddenPrincipal') forbidden.value = true
+  if (res.ok) {
+    claim.value = res.result
+    const list = await listInspections(res.result.id)
+    if (list.ok) attempts.value = list.result.items
+  } else if (res.error.code === 'ForbiddenPrincipal') forbidden.value = true
   else if ((res.error.code as string) === 'NotFound') gone.value = true
   else error.value = res.error.message
   loading.value = false
@@ -68,7 +75,33 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
         <Button label="Delete" severity="secondary" size="small" type="button" @click="remover?.ask(claim.id)" />
       </div>
       <ClaimDelete ref="remover" @deleted="router.push('/claims')" />
-      <p class="muted">Inspection starts here.</p>
+      <div class="split">
+        <aside class="sidebar" aria-label="Attempts">
+          <ul v-if="attempts.length" class="attempts-list">
+            <li v-for="a in [...attempts].reverse()" :key="a.id" class="attempt">
+              <span class="label">{{ a.label }}</span>
+              <span class="when">{{ new Date(a.created_at).toLocaleString() }}</span>
+              <span class="tab-used">{{ a.mode === 'form' ? 'Questions' : 'Chat' }}</span>
+              <span class="answered">{{ a.answered }} answered</span>
+            </li>
+          </ul>
+          <p v-else class="muted">No attempts yet.</p>
+        </aside>
+        <section class="content">
+          <div v-if="working" class="inspection-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="true" class="tab active">Questions</button>
+            <button type="button" role="tab" aria-selected="false" class="tab" disabled>Chat</button>
+          </div>
+          <p v-if="working" class="muted">{{ working.label }} is open. Questions appear here.</p>
+          <InspectionStart
+            v-if="canStart"
+            :claim-id="claim.id"
+            :first="!attempts.length"
+            @started="(i) => { attempts.push(i); if (claim) claim.status = 'gathering_evidence' }"
+          />
+          <p v-else-if="!working" class="muted">This claim has no inspection.</p>
+        </section>
+      </div>
     </template>
   </main>
 </template>
@@ -100,6 +133,53 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
 .mono {
   font-family: var(--p-graphite-typography-mono-strong-font-family);
   font-weight: var(--p-graphite-typography-mono-strong-font-weight);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: var(--p-graphite-spacing-5);
+  margin-top: var(--p-graphite-spacing-4);
+}
+.attempts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.attempt {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--p-graphite-spacing-1);
+  min-height: var(--p-graphite-spacing-row-height);
+  padding: var(--p-graphite-spacing-2) 0;
+  border-bottom: 1px solid var(--p-graphite-border);
+}
+.label {
+  font-weight: 600;
+}
+.when,
+.tab-used,
+.answered {
+  color: var(--p-graphite-muted);
+}
+.inspection-tabs {
+  display: flex;
+  gap: var(--p-graphite-spacing-4);
+  border-bottom: 1px solid var(--p-graphite-border);
+}
+.tab {
+  padding: var(--p-graphite-spacing-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.tab.active {
+  border-bottom-color: var(--p-graphite-accent);
+}
+.tab:disabled {
+  color: var(--p-graphite-muted);
+  cursor: not-allowed;
 }
 .muted {
   color: var(--p-graphite-muted);

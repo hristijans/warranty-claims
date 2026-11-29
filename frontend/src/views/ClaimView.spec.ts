@@ -15,8 +15,18 @@ afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
   vi.unstubAllGlobals()
 })
-async function open(response: () => Response) {
-  stubApi({ 'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }), 'GET /api/claims/9': response })
+const attempt = (n: number, answered = 0) => ({
+  id: String(n), claim_id: '9', number: n, label: `Attempt ${n}`, mode: 'form', answered, created_at: '2026-11-29T10:00:00Z',
+})
+const list = (items: unknown[]) => () => json(200, { ok: true, result: { items } })
+let calls: ReturnType<typeof stubApi> = []
+async function open(response: () => Response, extra: Record<string, () => Response | Promise<Response>> = {}) {
+  calls = stubApi({
+    'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }),
+    'GET /api/claims/9': response,
+    'GET /api/claims/9/inspections': list([]),
+    ...extra,
+  })
   const m = await mountApp('/claims/9')
   mounted.push(m.wrapper as VueWrapper)
   await flushPromises()
@@ -32,7 +42,59 @@ describe('ClaimView', () => {
     expect(header.text()).toContain('SN-1')
     expect(header.text()).toContain('Ada Lovelace')
     expect(header.text()).toContain('In progress')
-    expect(w.text()).toContain('Inspection starts here.')
+    expect(w.findAll('button').some((b) => b.text() === 'Start inspection')).toBe(true)
+  })
+
+  it('starts with Questions preselected and Chat disabled, then shows the attempt and tabs', async () => {
+    const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'POST /api/claims/9/inspections': () => json(200, { ok: true, result: attempt(1) }),
+    })
+    await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
+    const radios = w.findAll('input[type=radio]')
+    expect((radios[0]!.element as HTMLInputElement).checked).toBe(true)
+    expect(radios[1]!.attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('Chat is not available yet.')
+    await w.findAll('button').find((b) => b.text() === 'Start')!.trigger('click')
+    await flushPromises()
+    const post = calls.find((c) => c.method === 'POST')!
+    expect(await post.clone().json()).toEqual({ mode: 'form' })
+    expect(post.headers.get('Idempotency-Key')).toBeTruthy()
+    expect(w.get('.attempts-list').text()).toContain('Attempt 1')
+    expect(w.get('.attempts-list').text()).toContain('0 answered')
+    const tabs = w.findAll('.inspection-tabs .tab')
+    expect(tabs.map((t) => t.text())).toEqual(['Questions', 'Chat'])
+    expect(tabs[0]!.classes()).toContain('active')
+    expect(tabs[1]!.attributes('disabled')).toBeDefined()
+  })
+
+  it('lists earlier attempts newest first and offers another attempt', async () => {
+    const w = await open(() => json(200, { ok: true, result: { ...CLAIM, status: 'gathering_evidence' } }), {
+      'GET /api/claims/9/inspections': list([attempt(1, 3), attempt(2)]),
+    })
+    const rows = w.findAll('.attempts-list .attempt')
+    expect(rows.map((r) => r.find('.label').text())).toEqual(['Attempt 2', 'Attempt 1'])
+    expect(rows[1]!.text()).toContain('3 answered')
+    expect(w.findAll('button').some((b) => b.text() === 'Start another attempt')).toBe(true)
+  })
+
+  it('shows no Start action once the claim awaits a decision', async () => {
+    const w = await open(() => json(200, { ok: true, result: { ...CLAIM, status: 'awaiting_admin_decision' } }), {
+      'GET /api/claims/9/inspections': list([attempt(1)]),
+    })
+    expect(w.findAll('button').some((b) => b.text().startsWith('Start'))).toBe(false)
+    expect(w.get('.attempts-list').text()).toContain('Attempt 1')
+  })
+
+  it('shows the cause and keeps the chooser open when Start fails', async () => {
+    const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'POST /api/claims/9/inspections': () =>
+        json(422, { ok: false, error: { code: 'Validation', message: 'The policy cannot be used for an inspection (x).', details: null } }),
+    })
+    await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
+    await w.findAll('button').find((b) => b.text() === 'Start')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('cannot be used for an inspection')
+    expect(w.find('.attempts-list').exists()).toBe(false)
   })
 
   it("says 'You do not have access.' for another technician's claim", async () => {

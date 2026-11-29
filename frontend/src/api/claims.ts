@@ -92,3 +92,18 @@ export const statusLabel = (status: string): 'In progress' | 'Completed' =>
 
 export const claimsByCustomer = (customerId: string, page: number): Promise<Envelope<ClaimPage>> =>
   settle<ClaimPage>(claimsClient.GET('/api/claims/by-customer', { params: { query: { customer_id: customerId, page } } }))
+
+export type Inspection = components['schemas']['InspectionOut']
+
+export const listInspections = (claimId: string) =>
+  settle<{ items: Inspection[] }>(
+    claimsClient.GET('/api/claims/{claim_id}/inspections', { params: { path: { claim_id: claimId } } }),
+  )
+
+export const startInspection = (claimId: string, mode: 'form' | 'chat', key: string) =>
+  settle<Inspection>(
+    claimsClient.POST('/api/claims/{claim_id}/inspections', {
+      body: { mode },
+      params: { path: { claim_id: claimId }, header: { 'Idempotency-Key': key } },
+    }),
+  )

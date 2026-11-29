@@ -172,6 +172,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inspections */
+        get: operations["claims_inspection_api_list_inspections"];
+        put?: never;
+        /** Start Inspection */
+        post: operations["claims_inspection_api_start_inspection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -413,6 +431,58 @@ export interface components {
              */
             ok: true;
             result: components["schemas"]["PhotoUrl"];
+        };
+        /** InspectionList */
+        InspectionList: {
+            /** Items */
+            items: components["schemas"]["InspectionOut"][];
+        };
+        /** InspectionListEnvelope */
+        InspectionListEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["InspectionList"];
+        };
+        /** InspectionOut */
+        InspectionOut: {
+            /** Id */
+            id: string;
+            /** Claim Id */
+            claim_id: string;
+            /** Number */
+            number: number;
+            /** Label */
+            label: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "form" | "chat";
+            /** Answered */
+            answered: number;
+            /** Created At */
+            created_at: string;
+        };
+        /** InspectionEnvelope */
+        InspectionEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["InspectionOut"];
+        };
+        /** StartIn */
+        StartIn: {
+            /**
+             * Mode
+             * @default form
+             * @enum {string}
+             */
+            mode: "form" | "chat";
         };
     };
     responses: never;
@@ -801,6 +871,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    claims_inspection_api_list_inspections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionListEnvelope"];
+                };
+            };
+        };
+    };
+    claims_inspection_api_start_inspection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
         };
     };

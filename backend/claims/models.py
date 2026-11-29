@@ -10,6 +10,7 @@ from policies.models import PolicyVersion
 
 class ClaimStatus(models.TextChoices):
     OPENED = "opened", "In progress"
+    GATHERING_EVIDENCE = "gathering_evidence", "In progress"
 
 
 class LiveClaims(models.Manager["Claim"]):
@@ -82,3 +83,28 @@ class ClaimPhoto(models.Model):
 
     def __str__(self) -> str:
         return f"photo {self.pk}"
+
+
+class InspectionMode(models.TextChoices):
+    FORM = "form", "Questions"
+    CHAT = "chat", "Chat"
+
+
+class Inspection(models.Model):
+    """One attempt at answering the policy's questions. The mode is fixed when it starts."""
+
+    claim = models.ForeignKey(Claim, on_delete=models.CASCADE, related_name="inspections")
+    number = models.PositiveIntegerField()  # "Attempt 1": per claim, never reused
+    mode = models.CharField(max_length=10, choices=InspectionMode.choices)
+    answer_seq = models.PositiveIntegerField(default=0)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["claim", "number"], name="inspection_number_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.claim_id} attempt {self.number}"
