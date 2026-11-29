@@ -87,12 +87,9 @@ class Pair:
 
 def pairs_of(version: PolicyVersion) -> list[Pair]:
     """The brand and battery-type pairs this version covers, in the sorted order used for locks."""
-    upload = version.upload
+    brand = version.upload.brand
     return sorted(
-        (
-            Pair(upload.brand_id, t.pk, upload.brand.name, t.name)
-            for t in upload.battery_types.all()
-        ),
+        (Pair(brand.pk, t.pk, brand.name, t.name) for t in version.battery_types.all()),
         key=lambda p: (p.brand_id, p.type_id),
     )
 

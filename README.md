@@ -40,6 +40,19 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy . && uv run l
 cd frontend && npm ci && npm run build && npm run typecheck && npx vitest run
 ```
 
+### Running the checks on a small machine
+
+Backend tests need Postgres. A throwaway one with limits keeps a laptop responsive:
+
+```bash
+docker run -d --name wc-test-pg --cpus=1 --memory=512m \
+  -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test -p 5432:5432 \
+  postgres:18 -c fsync=off -c shared_buffers=64MB -c max_connections=30
+cd backend && POSTGRES_PASSWORD=test nice -n 19 uv run pytest -q -p no:cacheprovider
+cd frontend && nice -n 19 npx vitest run --pool=forks --poolOptions.forks.maxForks=1
+docker rm -f wc-test-pg   # when finished
+```
+
 Toolchain versions: `docs/toolchain-versions.md`.
 
 ## Definition of done

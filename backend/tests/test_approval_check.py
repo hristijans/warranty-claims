@@ -4,7 +4,7 @@ import pytest
 from django.test import Client
 
 from commands.models import AuditEntry
-from policies.models import PolicyUpload, PolicyVersion, VersionStatus
+from policies.models import PolicyVersion, VersionStatus
 from tests.test_clauses import _post, _storage, admin, technician  # noqa: F401  (fixtures)
 from tests.test_review import _mark
 from tests.test_rules_authoring import BOOL, NUMBER, Ctx, _cmp_bool, _q, _send, group, rng
@@ -157,7 +157,7 @@ def test_unreferenced_facts_and_guidance_never_gate(ctx: Ctx) -> None:
 
 def test_no_covered_pair_is_a_gate(ctx: Ctx) -> None:
     _ready(ctx)
-    PolicyUpload.objects.get(pk=ctx.upload.pk).battery_types.clear()
+    PolicyVersion.objects.get(upload=ctx.upload).battery_types.clear()
     assert set(_gates(ctx)) == {"no_pairs"}
 
 

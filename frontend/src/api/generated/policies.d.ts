@@ -12,10 +12,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Uploads */
-        get: operations["policies_api_list_uploads"];
+        get: operations["policies_upload_api_list_uploads"];
         put?: never;
         /** Create Upload */
-        post: operations["policies_api_create_upload"];
+        post: operations["policies_upload_api_create_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -32,7 +32,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Reupload */
-        post: operations["policies_api_reupload"];
+        post: operations["policies_upload_api_reupload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -47,7 +47,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Upload */
-        get: operations["policies_api_get_upload"];
+        get: operations["policies_upload_api_get_upload"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1313,7 +1313,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    policies_api_list_uploads: {
+    policies_upload_api_list_uploads: {
         parameters: {
             query?: never;
             header?: never;
@@ -1333,7 +1333,7 @@ export interface operations {
             };
         };
     };
-    policies_api_create_upload: {
+    policies_upload_api_create_upload: {
         parameters: {
             query?: never;
             header?: {
@@ -1399,7 +1399,7 @@ export interface operations {
             };
         };
     };
-    policies_api_reupload: {
+    policies_upload_api_reupload: {
         parameters: {
             query?: never;
             header?: {
@@ -1460,7 +1460,7 @@ export interface operations {
             };
         };
     };
-    policies_api_get_upload: {
+    policies_upload_api_get_upload: {
         parameters: {
             query?: never;
             header?: never;

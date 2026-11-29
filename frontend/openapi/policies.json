@@ -8,7 +8,7 @@
   "paths": {
     "/api/policy-uploads": {
       "post": {
-        "operationId": "policies_api_create_upload",
+        "operationId": "policies_upload_api_create_upload",
         "summary": "Create Upload",
         "parameters": [
           {
@@ -106,7 +106,7 @@
         }
       },
       "get": {
-        "operationId": "policies_api_list_uploads",
+        "operationId": "policies_upload_api_list_uploads",
         "summary": "List Uploads",
         "parameters": [],
         "responses": {
@@ -125,7 +125,7 @@
     },
     "/api/policy-uploads/{upload_id}/reupload": {
       "post": {
-        "operationId": "policies_api_reupload",
+        "operationId": "policies_upload_api_reupload",
         "summary": "Reupload",
         "parameters": [
           {
@@ -221,7 +221,7 @@
     },
     "/api/policy-uploads/{upload_id}": {
       "get": {
-        "operationId": "policies_api_get_upload",
+        "operationId": "policies_upload_api_get_upload",
         "summary": "Get Upload",
         "parameters": [
           {

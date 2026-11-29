@@ -72,7 +72,10 @@ def _make_upload(
     attempt.text_file.save("t.txt", ContentFile(text.encode()))
     attempt.save()
     policy = Policy.objects.create(brand=brand, category=category)
-    PolicyVersion.objects.create(policy=policy, upload=upload, rule_set={"schema_version": 1})
+    version = PolicyVersion.objects.create(
+        policy=policy, upload=upload, rule_set={"schema_version": 1}
+    )
+    version.battery_types.set([kind])
     return upload
 
 

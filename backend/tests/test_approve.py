@@ -67,6 +67,7 @@ def _clone(ctx: Ctx, types: list[BatteryType] | None = None) -> str:
     new = PolicyVersion.objects.create(
         policy=source.policy, upload=upload, rule_set=source.rule_set
     )
+    new.battery_types.set(types or list(source.battery_types.all()))
     for mark in ReviewMark.objects.filter(version=source):
         ReviewMark.objects.create(
             version=new, item_id=mark.item_id, kind=mark.kind,
@@ -115,7 +116,7 @@ def test_open_gates_block_approval_and_change_nothing(ctx: Ctx) -> None:
 
 def test_no_pairs_is_refused(ctx: Ctx) -> None:
     _ready(ctx)
-    ctx.upload.battery_types.clear()
+    _version(ctx).battery_types.clear()
     response = _approve(ctx.client, ctx.base)
     assert response.status_code == 422 and PolicyCoverage.objects.count() == 0
 
@@ -170,6 +171,7 @@ def test_a_version_still_covering_other_pairs_stays_active(ctx: Ctx) -> None:
     first = BatteryType.objects.get()
     second = BatteryType.objects.create(name="N50", brand=first.brand, category=first.category)
     ctx.upload.battery_types.add(second)
+    _version(ctx).battery_types.add(second)
     _ready(ctx)
     assert _approve(ctx.client, ctx.base).status_code == 200
     other = _clone(ctx, [first])
