@@ -26,6 +26,25 @@ export const STATUS_TONE: Record<Status, BadgeTone> = {
   Archived: 'muted',
 }
 
+export const OUTCOME_LABELS = ['Replace', 'Repair', 'Reject', 'Awaiting review'] as const
+export type OutcomeLabel = (typeof OUTCOME_LABELS)[number]
+export type OutcomeTone = 'accent' | 'success' | 'danger' | 'warning'
+
+export const OUTCOME_TONE: Record<OutcomeLabel, OutcomeTone> = {
+  Replace: 'accent',
+  Repair: 'success',
+  Reject: 'danger',
+  'Awaiting review': 'warning',
+}
+
+/** The label for an API outcome; null means none yet. */
+export const OUTCOME_FROM_API: Record<string, OutcomeLabel> = {
+  replace: 'Replace',
+  repair: 'Repair',
+  reject: 'Reject',
+  awaiting_review: 'Awaiting review',
+}
+
 export type BannerVariant = 'info' | 'warning' | 'danger'
 
 /** Text label shown with the icon so the message never relies on color alone. */

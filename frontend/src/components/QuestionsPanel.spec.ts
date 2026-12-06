@@ -18,13 +18,14 @@ const ok = (over: object = {}) => () => json(200, { ok: true, result: state(over
 const fail = (status: number, code: string, message: string, details: unknown = null) => () =>
   json(status, { ok: false, error: { code, message, details } })
 const mounted: VueWrapper[] = []
-async function open(handlers: Record<string, Handler>) {
+async function open(handlers: Record<string, Handler>, props: { otherAttempts?: number } = {}) {
   const calls = stubApi(handlers)
-  const wrapper = mount(QuestionsPanel, { props: { inspectionId: '1' }, global: { plugins: [[PrimeVue, primeVueOptions]] } })
+  const wrapper = mount(QuestionsPanel, { attachTo: document.body, props: { inspectionId: '1', ...props }, global: { plugins: [[PrimeVue, primeVueOptions]] } })
   mounted.push(wrapper)
   await flushPromises()
   return { wrapper, calls }
 }
+const submitButton = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Submit inspection')
 const next = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Next question')!
 beforeEach(() => {
   document.cookie = 'csrftoken=tok'
@@ -108,11 +109,88 @@ describe('QuestionsPanel', () => {
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })
 
-  it('replaces the card with "All questions answered." and shows no outcome', async () => {
+  it('replaces the card with a Submit inspection button and shows no outcome', async () => {
     const { wrapper } = await open({ 'GET /api/inspections/1/state': ok({ done: true, current: null, answer_seq: 2 }) })
-    expect(wrapper.text()).toContain('All questions answered.')
+    expect(wrapper.text()).not.toContain('All questions answered.')
     expect(wrapper.find('.active-question-card').exists()).toBe(false)
-    expect(wrapper.text()).not.toMatch(/replace|repair|reject|submit/i)
+    expect(submitButton(wrapper)).toBeDefined()
+    expect(wrapper.text()).not.toMatch(/replace|repair|reject/i)
+  })
+
+  describe('submit', () => {
+    const done = { done: true, current: null, answer_seq: 2 }
+    const dialog = () => document.body.querySelector('[role=dialog]') as HTMLElement | null
+    const dialogButton = (label: string) => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement
+    const claim = { id: '9', status: 'decided', outcome: 'reject' }
+
+    it('shows no Submit while a question is left, or when the inspection is not editable', async () => {
+      const a = await open({ 'GET /api/inspections/1/state': ok() })
+      expect(submitButton(a.wrapper)).toBeUndefined()
+      const b = await open({ 'GET /api/inspections/1/state': ok({ ...done, editable: false }) })
+      expect(submitButton(b.wrapper)).toBeUndefined()
+    })
+
+    it.each([
+      [0, 'Submit this inspection? You cannot change the answers afterwards.'],
+      [2, 'Submit this inspection? Other attempts on this claim will be deleted.'],
+    ])('with %i other attempts the dialog says the right thing, Cancel has focus', async (others, message) => {
+      const { wrapper } = await open({ 'GET /api/inspections/1/state': ok(done) }, { otherAttempts: others })
+      await submitButton(wrapper)!.trigger('click')
+      await flushPromises()
+      expect(dialog()!.textContent).toContain('Submit inspection')
+      expect(dialog()!.textContent).toContain(message)
+      expect(document.activeElement).toBe(dialogButton('Cancel'))
+      dialogButton('Cancel').click()
+      await flushPromises()
+      expect(dialog()).toBeNull()
+    })
+
+    it('sends the sequence and a key, then emits submitted', async () => {
+      const { wrapper, calls } = await open({
+        'GET /api/inspections/1/state': ok(done),
+        'POST /api/inspections/1/submit': () => json(200, { ok: true, result: claim }),
+      })
+      await submitButton(wrapper)!.trigger('click')
+      await flushPromises()
+      dialogButton('Submit').click()
+      await flushPromises()
+      const post = calls.find((c) => c.method === 'POST')!
+      expect(await post.clone().json()).toEqual({ expected_answer_seq: 2 })
+      expect(post.headers.get('Idempotency-Key')).toBeTruthy()
+      expect(wrapper.emitted('submitted')).toHaveLength(1)
+    })
+
+    it('reloads with a warning when the state is stale', async () => {
+      let loads = 0
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': () => {
+          loads += 1
+          return json(200, { ok: true, result: state(loads === 1 ? done : { answer_seq: 3 }) })
+        },
+        'POST /api/inspections/1/submit': fail(409, 'StaleClaimState', 'The inspection changed.'),
+      })
+      await submitButton(wrapper)!.trigger('click')
+      await flushPromises()
+      dialogButton('Submit').click()
+      await flushPromises()
+      expect(loads).toBe(2)
+      expect(dialog()).toBeNull()
+      expect(wrapper.find('.banner-warning').exists()).toBe(true)
+      expect(wrapper.emitted('submitted')).toBeUndefined()
+    })
+
+    it('shows other failures in a danger banner and does not emit', async () => {
+      const { wrapper } = await open({
+        'GET /api/inspections/1/state': ok(done),
+        'POST /api/inspections/1/submit': fail(409, 'InspectionClosed', 'This inspection is closed.'),
+      })
+      await submitButton(wrapper)!.trigger('click')
+      await flushPromises()
+      dialogButton('Submit').click()
+      await flushPromises()
+      expect(wrapper.get('.banner-danger').text()).toContain('This inspection is closed.')
+      expect(wrapper.emitted('submitted')).toBeUndefined()
+    })
   })
 
   it('reloads the current question when the client is stale', async () => {
@@ -353,7 +431,6 @@ describe('QuestionsPanel', () => {
       expect(strong.element.children).toHaveLength(0)
       expect(wrapper.find('script').exists()).toBe(false)
       expect(strong.classes()).toContain('prose')
-      expect(wrapper.text()).toContain('All questions answered.')
     })
 
     it('edits a text row in a textarea and sends nothing for identical text', async () => {

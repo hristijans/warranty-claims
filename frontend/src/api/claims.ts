@@ -92,7 +92,15 @@ export const deleteClaim = (id: string, key: string) =>
     }),
   )
 
-/** Status is derived for display; every claim is In progress until Epic 5 adds decisions. */
+export const submitInspection = (inspectionId: string, body: { expected_answer_seq: number }, key: string) =>
+  settle<Claim>(
+    claimsClient.POST('/api/inspections/{inspection_id}/submit', {
+      body,
+      params: { path: { inspection_id: inspectionId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+/** Status is derived for display: Completed once decided, In progress before that. */
 export const statusLabel = (status: string): 'In progress' | 'Completed' =>
   status === 'decided' ? 'Completed' : 'In progress'
 

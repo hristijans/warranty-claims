@@ -372,6 +372,7 @@ CUSTOMER_COMMANDS = {  # replays in test_customers.py, test_claims.py and test_c
     "inspection.start",
     "answer.submit",
     "answer.edit",
+    "inspection.submit",
     "customer.delete",
 }
 

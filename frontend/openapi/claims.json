@@ -936,6 +936,91 @@
         },
         "description": "Guidance Text and clauses of the pinned version only. No Rule, Question, Fact or flag."
       }
+    },
+    "/api/inspections/{inspection_id}/submit": {
+      "post": {
+        "operationId": "claims_submit_api_submit_inspection",
+        "summary": "Submit Inspection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "schema": {
+              "title": "Inspection Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     }
   },
   "components": {
@@ -1006,6 +1091,23 @@
                 "type": "null"
               }
             ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "replace",
+                  "repair",
+                  "reject",
+                  "awaiting_review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
           },
           "created_at": {
             "title": "Created At",
@@ -2004,6 +2106,19 @@
           "result"
         ],
         "title": "PolicyEnvelope",
+        "type": "object"
+      },
+      "SubmitIn": {
+        "properties": {
+          "expected_answer_seq": {
+            "title": "Expected Answer Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_answer_seq"
+        ],
+        "title": "SubmitIn",
         "type": "object"
       }
     }

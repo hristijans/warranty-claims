@@ -8,6 +8,7 @@ import Banner from './Banner.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DataTable from './DataTable.vue'
 import EmptyState from './EmptyState.vue'
+import OutcomeBadge from './OutcomeBadge.vue'
 import StatusBadge from './StatusBadge.vue'
 import { CLAIM_STATUSES, EMPTY_STATES, POLICY_STATUSES, STATUS_TONE, type EmptyStateProps, type Status } from './types'
 
@@ -45,6 +46,22 @@ describe('status-badge', () => {
     // @ts-expect-error unknown status
     const bad: InstanceType<typeof StatusBadge>['$props'] = { status: 'Pending' }
     expect(bad).toBeDefined()
+  })
+})
+
+describe('outcome-badge', () => {
+  it.each([
+    ['replace', 'Replace', 'accent'],
+    ['repair', 'Repair', 'success'],
+    ['reject', 'Reject', 'danger'],
+    ['awaiting_review', 'Awaiting review', 'warning'],
+    [null, '–', 'muted'],
+  ])('renders %s as %s in the %s tone, as text', (outcome, text, tone) => {
+    const w = mount(OutcomeBadge, { props: { outcome } })
+    expect(w.text()).toBe(text)
+    expect(w.classes()).toContain(`outcome-badge-${tone}`)
+    expect(w.element.tagName).toBe('SPAN')
+    expect(w.attributes('tabindex')).toBeUndefined()
   })
 })
 

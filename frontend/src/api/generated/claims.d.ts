@@ -261,6 +261,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inspections/{inspection_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Inspection */
+        post: operations["claims_submit_api_submit_inspection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -294,6 +311,8 @@ export interface components {
             policy_version_id: string;
             customer: components["schemas"]["NamedRef"];
             photo: components["schemas"]["PhotoOut"] | null;
+            /** Outcome */
+            outcome?: ("replace" | "repair" | "reject" | "awaiting_review") | null;
             /** Created At */
             created_at: string;
         };
@@ -665,6 +684,11 @@ export interface components {
              */
             ok: true;
             result: components["schemas"]["PolicyContent"];
+        };
+        /** SubmitIn */
+        SubmitIn: {
+            /** Expected Answer Seq */
+            expected_answer_seq: number;
         };
     };
     responses: never;
@@ -1275,6 +1299,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyEnvelope"];
+                };
+            };
+        };
+    };
+    claims_submit_api_submit_inspection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

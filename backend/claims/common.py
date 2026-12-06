@@ -4,7 +4,7 @@ from typing import Literal
 
 from ninja import Schema
 
-from .models import Claim, ClaimPhoto
+from .models import Claim, ClaimPhoto, Decision
 
 
 class PhotoOut(Schema):
@@ -31,6 +31,7 @@ class ClaimOut(Schema):
     policy_version_id: str
     customer: NamedRef
     photo: PhotoOut | None
+    outcome: Literal["replace", "repair", "reject", "awaiting_review"] | None = None
     created_at: str
 
 
@@ -48,6 +49,13 @@ def live_photo(claim: Claim) -> ClaimPhoto | None:
     return photo
 
 
+def outcome_of(c: Claim) -> str | None:
+    if c.status == "awaiting_admin_decision":
+        return "awaiting_review"
+    decision = Decision.objects.filter(claim=c).first()
+    return decision.outcome if decision else None
+
+
 def out(c: Claim) -> ClaimOut:
     return ClaimOut(
         id=str(c.pk),
@@ -61,6 +69,7 @@ def out(c: Claim) -> ClaimOut:
         policy_version_id=str(c.policy_version_id),
         customer=NamedRef(id=str(c.customer_id), name=c.customer.name),
         photo=photo_out(photo) if (photo := live_photo(c)) else None,
+        outcome=outcome_of(c),  # type: ignore[arg-type]
         created_at=c.created_at.isoformat(),
     )
 

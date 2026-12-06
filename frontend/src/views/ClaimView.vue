@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { getClaim, listInspections, type Claim, type Inspection } from '@/api/claims'
+import { getClaim, listInspections, statusLabel, type Claim, type Inspection } from '@/api/claims'
 import Banner from '@/components/Banner.vue'
 import Button from 'primevue/button'
 
@@ -10,6 +10,7 @@ import ClaimDelete from '@/components/ClaimDelete.vue'
 import ClaimPhoto from '@/components/ClaimPhoto.vue'
 import QuestionsPanel from '@/components/QuestionsPanel.vue'
 import InspectionStart from '@/components/InspectionStart.vue'
+import OutcomeBadge from '@/components/OutcomeBadge.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const route = useRoute()
@@ -25,7 +26,7 @@ const working = computed(() => attempts.value[attempts.value.length - 1])
 const canStart = computed(() => !!claim.value && ['opened', 'gathering_evidence'].includes(claim.value.status))
 
 async function load() {
-  loading.value = true
+  loading.value = !claim.value // a reload after submit keeps the page mounted
   error.value = undefined
   const res = await getClaim(String(route.params.id))
   if (res.ok) {
@@ -69,7 +70,8 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
           <span class="key">Customer</span>
           <span class="value">{{ claim.customer.name }}</span>
         </div>
-        <StatusBadge status="In progress" />
+        <StatusBadge :status="statusLabel(claim.status)" />
+        <OutcomeBadge :outcome="claim.outcome ?? null" />
       </header>
       <ClaimPhoto :claim="claim" @updated="claim = $event" />
       <div class="actions">
@@ -98,8 +100,10 @@ const battery = computed(() => (claim.value ? `${claim.value.brand.name} ${claim
           </div>
           <QuestionsPanel
             v-if="working"
-            :key="working.id"
+            :key="`${working.id}-${claim.status}`"
             :inspection-id="working.id"
+            :other-attempts="attempts.length - 1"
+            @submitted="load"
             @answered="(n) => { if (working) working.answered = n }"
           />
           <InspectionStart

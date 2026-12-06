@@ -11,6 +11,8 @@ from policies.models import PolicyVersion
 class ClaimStatus(models.TextChoices):
     OPENED = "opened", "In progress"
     GATHERING_EVIDENCE = "gathering_evidence", "In progress"
+    AWAITING_ADMIN_DECISION = "awaiting_admin_decision", "In progress"
+    DECIDED = "decided", "Completed"
 
 
 class LiveClaims(models.Manager["Claim"]):
@@ -187,3 +189,22 @@ class Evaluation(models.Model):
 
     def __str__(self) -> str:
         return f"evaluation {self.pk}"
+
+
+class DecidedBy(models.TextChoices):
+    ENGINE_ON_SUBMIT = "engine_on_submit", "Engine on submit"
+    ADMIN = "admin", "Admin"
+
+
+class Decision(models.Model):
+    """The one Outcome of a claim. It points at the Evaluation (Recommendation) it copies."""
+
+    claim = models.OneToOneField(Claim, on_delete=models.PROTECT, related_name="decision")
+    evaluation = models.ForeignKey(Evaluation, on_delete=models.PROTECT, related_name="decisions")
+    outcome = models.CharField(max_length=20)  # replace, repair or reject
+    decided_by = models.CharField(max_length=20, choices=DecidedBy.choices)
+    reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"decision {self.pk}"
