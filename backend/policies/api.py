@@ -23,6 +23,7 @@ from .questions_api import router as questions_router  # noqa: E402
 from .read_api import router as read_router  # noqa: E402
 from .review_api import router as review_router  # noqa: E402
 from .rules_api import router as rules_router  # noqa: E402
+from .simulate_api import router as simulate_router  # noqa: E402
 from .version_view_api import router as version_view_router  # noqa: E402
 from .worklist_api import router as worklist_router  # noqa: E402
 
@@ -36,4 +37,5 @@ api.add_router("", worklist_router)
 api.add_router("", draft_router)
 api.add_router("", approve_router)
 api.add_router("", version_view_router)
+api.add_router("", simulate_router)
 __all__ = ["CommandError", "ErrorCode", "api"]
