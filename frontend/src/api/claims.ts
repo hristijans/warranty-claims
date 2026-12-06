@@ -76,6 +76,21 @@ export type PolicyClause = components['schemas']['ClauseOut']
 export const claimPolicy = (claimId: string) =>
   settle<PolicyContent>(claimsClient.GET('/api/claims/{claim_id}/policy', { params: { path: { claim_id: claimId } } }))
 
+export type Outcome = components['schemas']['OutcomeOut']
+
+/** A claim that does not exist comes back as code "NotFound", like getClaim. */
+export async function getOutcome(claimId: string): Promise<Envelope<Outcome>> {
+  try {
+    const call = await claimsClient.GET('/api/claims/{claim_id}/outcome', { params: { path: { claim_id: claimId } } })
+    if (call.response.status === 404) {
+      return { ok: false, error: { code: 'NotFound' as never, message: 'This claim no longer exists.', details: null } }
+    }
+    return settle<Outcome>(Promise.resolve(call))
+  } catch {
+    return settle<Outcome>(Promise.reject(new Error('network')))
+  }
+}
+
 export const photoUrl = (photoId: string) =>
   settle<{ url: string }>(claimsClient.GET('/api/claim-photos/{photo_id}/url', { params: { path: { photo_id: photoId } } }))
 

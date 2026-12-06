@@ -1021,6 +1021,45 @@
           "required": true
         }
       }
+    },
+    "/api/claims/{claim_id}/outcome": {
+      "get": {
+        "operationId": "claims_outcome_api_claim_outcome",
+        "summary": "Claim Outcome",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutcomeEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2119,6 +2158,71 @@
           "expected_answer_seq"
         ],
         "title": "SubmitIn",
+        "type": "object"
+      },
+      "OutcomeEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/OutcomeOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "OutcomeEnvelope",
+        "type": "object"
+      },
+      "OutcomeOut": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "replace",
+              "repair",
+              "reject",
+              "awaiting_review"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClauseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnsweredOut"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "claim": {
+            "$ref": "#/components/schemas/ClaimOut"
+          }
+        },
+        "required": [
+          "outcome",
+          "message",
+          "clause",
+          "answers",
+          "claim"
+        ],
+        "title": "OutcomeOut",
         "type": "object"
       }
     }

@@ -83,14 +83,6 @@ describe('ClaimView', () => {
     expect(w.findAll('button').some((b) => b.text() === 'Start another attempt')).toBe(true)
   })
 
-  it('shows no Start action once the claim awaits a decision', async () => {
-    const w = await open(() => json(200, { ok: true, result: { ...CLAIM, status: 'awaiting_admin_decision' } }), {
-      'GET /api/claims/9/inspections': list([attempt(1)]),
-    })
-    expect(w.findAll('button').some((b) => b.text().startsWith('Start'))).toBe(false)
-    expect(w.get('.attempts-list').text()).toContain('Attempt 1')
-  })
-
   it('shows the cause and keeps the chooser open when Start fails', async () => {
     const w = await open(() => json(200, { ok: true, result: CLAIM }), {
       'POST /api/claims/9/inspections': () =>
@@ -115,46 +107,42 @@ describe('ClaimView', () => {
     expect(w.find('a[href="/claims"]').exists()).toBe(true)
   })
 
-  it('shows Status and Outcome badges side by side on a decided claim, with no write actions', async () => {
-    const w = await open(() => json(200, { ok: true, result: { ...CLAIM, status: 'decided', outcome: 'reject' } }), {
-      'GET /api/claims/9/inspections': list([attempt(1, 2)]),
-      'GET /api/inspections/1/state': () => json(200, { ok: true, result: { ...STATE, editable: false, done: true, current: null } }),
-    })
-    const header = w.get('.claim-header')
-    expect(header.get('.status-badge').text()).toBe('Completed')
-    expect(header.get('.outcome-badge').text()).toBe('Reject')
-    expect(w.findAll('button').some((b) => b.text().startsWith('Start') || b.text() === 'Delete' || b.text() === 'Submit inspection')).toBe(false)
-    expect(w.find('button.link').exists()).toBe(false)
-  })
-
-  it('shows Awaiting review for an escalated claim and a muted dash before any outcome', async () => {
-    const a = await open(() => json(200, { ok: true, result: { ...CLAIM, status: 'awaiting_admin_decision', outcome: 'awaiting_review' } }))
-    expect(a.get('.outcome-badge').text()).toBe('Awaiting review')
-    expect(a.get('.status-badge').text()).toBe('In progress')
+  it('shows a muted dash before any outcome', async () => {
     const b = await open(() => json(200, { ok: true, result: CLAIM }))
     expect(b.get('.outcome-badge').text()).toBe('–')
   })
 
-  it('submits from the form, then reloads the claim and attempts', async () => {
-    let claimLoads = 0
-    const w = await open(
-      () => {
-        claimLoads += 1
-        return json(200, { ok: true, result: claimLoads === 1 ? { ...CLAIM, status: 'gathering_evidence' } : { ...CLAIM, status: 'decided', outcome: 'replace' } })
-      },
-      {
-        'GET /api/claims/9/inspections': list([attempt(1, 1), attempt(2, 1)]),
-        'GET /api/inspections/2/state': () => json(200, { ok: true, result: { ...STATE, inspection_id: '2', done: true, current: null, answer_seq: 1 } }),
-        'POST /api/inspections/2/submit': () => json(200, { ok: true, result: { ...CLAIM, status: 'decided', outcome: 'replace' } }),
-      },
-    )
+  it.each(['decided', 'awaiting_admin_decision'])('redirects a %s claim to the outcome screen', async (status) => {
+    calls = stubApi({
+      'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }),
+      'GET /api/claims/9': () => json(200, { ok: true, result: { ...CLAIM, status } }),
+      'GET /api/claims/9/outcome': () => json(500, { ok: false, error: { code: 'Internal', message: 'x', details: null } }),
+    })
+    const m = await mountApp('/claims/9')
+    mounted.push(m.wrapper as VueWrapper)
+    await flushPromises()
+    await vi.waitFor(() => expect(m.router.currentRoute.value.path).toBe('/claims/9/outcome'))
+    expect(calls.some((c) => c.url.endsWith('/api/claims/9/inspections'))).toBe(false)
+  })
+
+  it('submits from the form, then goes to the outcome screen', async () => {
+    calls = stubApi({
+      'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }),
+      'GET /api/claims/9': () => json(200, { ok: true, result: { ...CLAIM, status: 'gathering_evidence' } }),
+      'GET /api/claims/9/inspections': list([attempt(1, 1), attempt(2, 1)]),
+      'GET /api/inspections/2/state': () => json(200, { ok: true, result: { ...STATE, inspection_id: '2', done: true, current: null, answer_seq: 1 } }),
+      'POST /api/inspections/2/submit': () => json(200, { ok: true, result: { ...CLAIM, status: 'decided', outcome: 'replace' } }),
+      'GET /api/claims/9/outcome': () => json(500, { ok: false, error: { code: 'Internal', message: 'x', details: null } }),
+    })
+    const m = await mountApp('/claims/9')
+    mounted.push(m.wrapper as VueWrapper)
+    await flushPromises()
+    const w = m.wrapper as VueWrapper
     await w.findAll('button').find((b) => b.text() === 'Submit inspection')!.trigger('click')
     await flushPromises()
     expect(w.get('[role=dialog]').text()).toContain('Other attempts on this claim will be deleted.')
     await w.get('[role=dialog]').findAll('button')[1]!.trigger('click')
     await flushPromises()
-    expect(claimLoads).toBe(2)
-    expect(w.get('.outcome-badge').text()).toBe('Replace')
-    expect(w.get('.status-badge').text()).toBe('Completed')
+    await vi.waitFor(() => expect(m.router.currentRoute.value.path).toBe('/claims/9/outcome'))
   })
 })

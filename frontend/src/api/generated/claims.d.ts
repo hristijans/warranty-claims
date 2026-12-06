@@ -278,6 +278,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Claim Outcome */
+        get: operations["claims_outcome_api_claim_outcome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -689,6 +706,29 @@ export interface components {
         SubmitIn: {
             /** Expected Answer Seq */
             expected_answer_seq: number;
+        };
+        /** OutcomeEnvelope */
+        OutcomeEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["OutcomeOut"];
+        };
+        /** OutcomeOut */
+        OutcomeOut: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "replace" | "repair" | "reject" | "awaiting_review";
+            /** Message */
+            message: string;
+            clause: components["schemas"]["ClauseOut"] | null;
+            /** Answers */
+            answers: components["schemas"]["AnsweredOut"][];
+            claim: components["schemas"]["ClaimOut"];
         };
     };
     responses: never;
@@ -1345,6 +1385,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_outcome_api_claim_outcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutcomeEnvelope"];
                 };
             };
             /** @description Unprocessable Content */

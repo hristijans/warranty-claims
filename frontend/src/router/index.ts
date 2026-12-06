@@ -47,6 +47,12 @@ export const routes = [
     meta: { title: 'Claim', roles: ['technician'] },
   },
   {
+    path: '/claims/:id/outcome',
+    name: 'claim-outcome',
+    component: () => import('@/views/OutcomeView.vue'),
+    meta: { title: 'Outcome', roles: ['technician'] },
+  },
+  {
     path: '/claims/:id/policy',
     name: 'claim-policy',
     component: () => import('@/views/ClaimPolicyView.vue'),

@@ -395,3 +395,7 @@ api.add_router("", policy_router)
 from .submit_api import router as submit_router  # noqa: E402
 
 api.add_router("", submit_router)
+
+from .outcome_api import router as outcome_router  # noqa: E402
+
+api.add_router("", outcome_router)
