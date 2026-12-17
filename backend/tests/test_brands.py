@@ -376,7 +376,11 @@ CUSTOMER_COMMANDS = {  # replays in test_customers.py, test_claims.py and test_c
     "customer.delete",
 }
 
-AI_COMMANDS = {"model_call.record"}  # service-token command, replays in test_model_calls.py
+AI_COMMANDS = {
+    "model_call.record",
+    "proposal.propose",
+    "proposal.confirm",
+}  # service-token command, replays in test_model_calls.py and test_proposals.py
 
 POLICY_COMMANDS = {
     "policy_upload.create",

@@ -131,6 +131,13 @@ class Proposal(models.Model):
     source = models.CharField(max_length=10, choices=ProposalSource.choices)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+    # Chat only (Story 6.2): what the assistant read, the unit shown, the answer_seq it was made
+    # at, its hash, and when it stopped being confirmable. Form proposals leave these empty.
+    raw_value = models.JSONField(null=True, blank=True)
+    unit = models.CharField(max_length=20, blank=True, default="")
+    answer_seq = models.PositiveIntegerField(null=True, blank=True)
+    value_hash = models.CharField(max_length=64, blank=True, default="")
+    expired_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"proposal {self.pk}"

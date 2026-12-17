@@ -105,6 +105,8 @@ def submit_inspection(
         claim.save(update_fields=["status"])
         others = [i for i in live if i.pk != inspection.pk]
         now = timezone.now()
+        for live_inspection in live:
+            answering.expire_pending(live_inspection)  # nothing is confirmable once submitted
         if others:
             Inspection.objects.filter(pk__in=[i.pk for i in others]).update(deleted_at=now)
         ctx.audit(

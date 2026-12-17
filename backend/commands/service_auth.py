@@ -27,7 +27,9 @@ class ServiceTokenAuth:
             return None
         if not hmac.compare_digest(presented.encode(), expected.encode()):
             return None
-        return Principal(kind=KIND_SERVICE, id=SERVICE_ID)
+        # Set when the service acts for one user (chat); the command checks that user's rights.
+        on_behalf_of = request.headers.get("X-On-Behalf-Of", "").strip()[:64] or None
+        return Principal(kind=KIND_SERVICE, id=SERVICE_ID, on_behalf_of=on_behalf_of)
 
 
 service_token = ServiceTokenAuth()

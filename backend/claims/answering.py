@@ -1,5 +1,7 @@
 """Answering: turn stored answers into engine input, validate a value, persist an evaluation."""
 
+import hashlib
+import json
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -8,6 +10,7 @@ from django.utils import timezone
 
 from commands.errors import validation_error
 from commands.rulesets import load_rule_set
+from commands.service import CommandContext
 from engine import (
     Decision,
     Escalation,
@@ -21,7 +24,7 @@ from engine import (
     evaluate_condition,
 )
 
-from .models import Answer, Claim, ClaimPhoto, Evaluation, Inspection
+from .models import Answer, Claim, ClaimPhoto, Evaluation, Inspection, Proposal
 
 SUPPORTED = {
     FactType.BOOLEAN,
@@ -211,3 +214,64 @@ def prune(rule_set: RuleSet, answers: list[Answer]) -> tuple[list[Answer], list[
                 changed = True
                 break
     return kept, dropped
+
+
+def value_hash(value: Any) -> str:
+    """Hash of the normalized value: what the Technician confirms is exactly what was stored."""
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def expire_pending(inspection: Inspection) -> None:
+    """Chat Proposals that were never confirmed stop being confirmable."""
+    Proposal.objects.filter(
+        inspection=inspection, confirmed_at__isnull=True, expired_at__isnull=True
+    ).update(expired_at=timezone.now())
+
+
+def commit_answer(
+    ctx: CommandContext,
+    inspection: Inspection,
+    claim: Claim,
+    rule_set: RuleSet,
+    answers: list[Answer],
+    proposal: Proposal,
+    file: ClaimPhoto | None = None,
+) -> Answer:
+    """The one commit path: a Proposal becomes the next Answer, then the engine re-evaluates.
+
+    Used by the form (which creates and confirms in one step) and by chat confirmation.
+    """
+    if proposal.confirmed_at is None:
+        proposal.confirmed_at = timezone.now()
+        proposal.save(update_fields=["confirmed_at"])
+    inspection.answer_seq += 1
+    inspection.save(update_fields=["answer_seq"])
+    answer: Answer = Answer.objects.create(
+        inspection=inspection,
+        proposal=proposal,
+        question_id=proposal.question_id,
+        fact_id=proposal.fact_id,
+        value=proposal.value,
+        seq=inspection.answer_seq,
+    )
+    if file is not None:
+        file.inspection = inspection
+        file.save(update_fields=["inspection"])
+    expire_pending(inspection)
+    after = decide(claim, rule_set, [*answers, answer])
+    persist_evaluation(inspection, claim, after, inspection.answer_seq)
+    # Ids and counters only: no answer text beyond the fact id.
+    ctx.audit(
+        target_type="inspection",
+        target_id=str(inspection.pk),
+        before={"answer_seq": inspection.answer_seq - 1},
+        after={
+            "answer_seq": inspection.answer_seq,
+            "answer_id": str(answer.pk),
+            "fact_id": proposal.fact_id,
+            **({"file_id": str(file.pk)} if file else {}),
+            **({"proposal_id": str(proposal.pk)} if proposal.source == "chat" else {}),
+        },
+    )
+    return answer

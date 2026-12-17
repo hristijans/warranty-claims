@@ -207,33 +207,7 @@ def submit_answer(
             source=ProposalSource.FORM,
             confirmed_at=timezone.now(),
         )
-        inspection.answer_seq += 1
-        inspection.save(update_fields=["answer_seq"])
-        answer = Answer.objects.create(
-            inspection=inspection,
-            proposal=proposal,
-            question_id=proposal.question_id,
-            fact_id=fact.id,
-            value=value,
-            seq=inspection.answer_seq,
-        )
-        if file is not None:
-            file.inspection = inspection
-            file.save(update_fields=["inspection"])
-        after = answering.decide(claim, rule_set, [*answers, answer])
-        answering.persist_evaluation(inspection, claim, after, inspection.answer_seq)
-        # Ids and counters only: no answer text beyond the fact id.
-        ctx.audit(
-            target_type="inspection",
-            target_id=str(inspection.pk),
-            before={"answer_seq": inspection.answer_seq - 1},
-            after={
-                "answer_seq": inspection.answer_seq,
-                "answer_id": str(answer.pk),
-                "fact_id": fact.id,
-                **({"file_id": str(file.pk)} if file else {}),
-            },
-        )
+        answering.commit_answer(ctx, inspection, claim, rule_set, answers, proposal, file)
         return _state(inspection)
 
     body: dict[str, Any] = {"inspection_id": inspection_id, **payload.model_dump()}
@@ -329,6 +303,7 @@ def edit_answer(
         ClaimPhoto.objects.filter(
             pk__in=[int(v) for v in gone_files], inspection=inspection, detached_at__isnull=True
         ).update(detached_at=now)
+        answering.expire_pending(inspection)
         after = answering.decide(claim, rule_set, kept)
         answering.persist_evaluation(inspection, claim, after, inspection.answer_seq)
         ctx.audit(
