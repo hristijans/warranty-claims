@@ -376,6 +376,8 @@ CUSTOMER_COMMANDS = {  # replays in test_customers.py, test_claims.py and test_c
     "customer.delete",
 }
 
+AI_COMMANDS = {"model_call.record"}  # service-token command, replays in test_model_calls.py
+
 POLICY_COMMANDS = {
     "policy_upload.create",
     "policy_upload.reupload",
@@ -408,7 +410,9 @@ POLICY_COMMANDS = {
 
 def test_every_registered_command_has_a_replay_case() -> None:
     # Policy commands take multipart or service-token calls; their replays are in test_policies.py.
-    assert registered_commands() - POLICY_COMMANDS - CUSTOMER_COMMANDS == set(REPLAY_CASES)
+    assert registered_commands() - POLICY_COMMANDS - CUSTOMER_COMMANDS - AI_COMMANDS == set(
+        REPLAY_CASES
+    )
 
 
 @pytest.mark.parametrize("command", sorted(REPLAY_CASES))

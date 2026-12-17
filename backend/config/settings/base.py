@@ -69,6 +69,8 @@ SHOP_TIME_ZONE = os.environ.get("SHOP_TIME_ZONE", "UTC")
 MEDIA_ROOT = Path(optional("MEDIA_ROOT", str(BASE_DIR / "media")))
 # The AI service calls internal endpoints with this shared token; empty disables them.
 AI_SERVICE_TOKEN = optional("AI_SERVICE_TOKEN", "")
+# Postgres role the AI service connects as; the migration grants it the ai_read views only.
+AI_DB_ROLE = optional("POSTGRES_AI_USER", "ai_app")
 # Broker the ai worker listens on; the backend only publishes to it.
 AI_BROKER_URL = optional("AI_BROKER_URL", "")
 # Extraction results carry the whole policy text as JSON (up to 5M characters).

@@ -9,6 +9,8 @@ services:
       POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD is required}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+      POSTGRES_AI_USER: ${POSTGRES_AI_USER:?POSTGRES_AI_USER is required}
+      POSTGRES_AI_PASSWORD: ${POSTGRES_AI_PASSWORD:?POSTGRES_AI_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql
       - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
@@ -32,6 +34,7 @@ services:
       # Settings read DB credentials from POSTGRES_APP_*; this service maps the owner role onto them.
       POSTGRES_APP_USER: ${POSTGRES_OWNER_USER:?POSTGRES_OWNER_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD is required}
+      POSTGRES_AI_USER: ${POSTGRES_AI_USER:?POSTGRES_AI_USER is required}
     depends_on:
       postgres:
         condition: service_healthy
@@ -98,11 +101,28 @@ services:
       dockerfile: ai_service/Dockerfile
     environment:
       AI_BROKER_URL: redis://valkey:6379/1
+      BACKEND_URL: http://backend:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
+      # The AI database role: customer-free views and checkpoint tables only.
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_AI_USER: ${POSTGRES_AI_USER:?POSTGRES_AI_USER is required}
+      POSTGRES_AI_PASSWORD: ${POSTGRES_AI_PASSWORD:?POSTGRES_AI_PASSWORD is required}
+      # Provider:model and monthly token budget per task are configuration only. Dev default is a
+      # fake; set `ollama:<model>` (with OLLAMA_BASE_URL) or `openai:<model>` and OPENAI_API_KEY.
+      AI_MODEL_CHAT_INTAKE: ${AI_MODEL_CHAT_INTAKE:-fake:scripted}
+      AI_BUDGET_CHAT_INTAKE_TOKENS: ${AI_BUDGET_CHAT_INTAKE_TOKENS:-1000000}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - "127.0.0.1:${AI_SERVICE_PORT:-8001}:8001"
     depends_on:
       valkey:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD

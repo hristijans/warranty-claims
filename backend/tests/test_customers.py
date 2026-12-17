@@ -129,7 +129,7 @@ def test_audit_never_holds_contact_values(admin: Client, caplog: pytest.LogCaptu
         {k: v for k, v in PERSON.items() if k != "kind"} | {"name": "Zelda Quimby-Smith"},
         "c",
     )
-    entries = list(AuditEntry.objects.all())
+    entries = list(AuditEntry.objects.order_by("pk"))
     assert [e.command for e in entries] == ["customer.create", "customer.create", "customer.update"]
     dump = " ".join(f"{e.target_id} {e.before} {e.after}" for e in entries) + caplog.text
     for secret in SECRETS + ["Quimby-Smith"]:
