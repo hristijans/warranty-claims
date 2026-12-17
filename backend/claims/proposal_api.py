@@ -3,6 +3,7 @@
 from typing import Annotated, Any, Literal
 
 from django.http import Http404, HttpRequest, HttpResponse
+from django.utils import timezone
 from ninja import Header, Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
@@ -21,6 +22,7 @@ from .models import Claim, ClaimStatus, Inspection, InspectionMode, Proposal, Pr
 router = Router()
 PROPOSAL_PROPOSE = register_command("proposal.propose")
 PROPOSAL_CONFIRM = register_command("proposal.confirm")
+PROPOSAL_REJECT = register_command("proposal.reject")
 _technician = require_role(ROLE_TECHNICIAN)
 
 
@@ -248,6 +250,45 @@ def confirm_proposal(
 
     body: dict[str, Any] = {"proposal_id": proposal_id, **payload.model_dump()}
     return run_command(request, PROPOSAL_CONFIRM, body, idempotency_key, handle)
+
+
+@router.post(
+    "/proposals/{proposal_id}/reject",
+    response=_ERRORS,
+    auth=technician_not_service,
+)
+def reject_proposal(
+    request: HttpRequest,
+    proposal_id: str,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> HttpResponse:
+    """The Technician discards a proposed value. No Answer is written; it simply expires."""
+
+    def handle(ctx: CommandContext) -> ProposalOut:
+        try:
+            proposal, inspection, claim = _load(proposal_id, lock=True)
+        except Http404:
+            raise CommandError(
+                ErrorCode.INSPECTION_DELETED, "That answer no longer exists."
+            ) from None
+        if claim.owner_id != request.auth.pk:
+            raise CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "Role not permitted")
+        if proposal.confirmed_at is not None:
+            raise CommandError(ErrorCode.DUPLICATE, "That answer was already confirmed.")
+        if proposal.expired_at is None:
+            proposal.expired_at = timezone.now()
+            proposal.save(update_fields=["expired_at"])
+            ctx.audit(
+                target_type="inspection",
+                target_id=str(inspection.pk),
+                before={"proposal_id": str(proposal.pk), "status": "pending"},
+                after={"proposal_id": str(proposal.pk), "status": "rejected"},
+            )
+        return _out(proposal, inspection, claim)
+
+    return run_command(
+        request, PROPOSAL_REJECT, {"proposal_id": proposal_id}, idempotency_key, handle
+    )
 
 
 @router.get("/proposals/{proposal_id}", response={200: ProposalEnvelope}, auth=_technician)

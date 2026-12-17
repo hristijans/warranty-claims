@@ -8,7 +8,6 @@ import {
   inspectionState,
   newIdempotencyKey,
   submitAnswer,
-  submitInspection,
   type AnsweredRow,
   type InspectionState,
 } from '@/api/claims'
@@ -16,7 +15,7 @@ import {
 import AnswerFile from './AnswerFile.vue'
 import AnswerInput from './AnswerInput.vue'
 import Banner from './Banner.vue'
-import ConfirmDialog from './ConfirmDialog.vue'
+import SubmitInspection from './SubmitInspection.vue'
 
 const props = defineProps<{ inspectionId: string; otherAttempts?: number }>()
 const emit = defineEmits<{ answered: [count: number]; submitted: [] }>()
@@ -154,35 +153,8 @@ async function save(row: AnsweredRow) {
   if (res.error.code !== 'Transient') editKey = newIdempotencyKey()
 }
 
-// Submit: one confirmed call. A transient failure keeps the key so a retry cannot submit twice.
-const confirming = ref(false)
-const submitFailure = ref<string>()
-let submitKey = newIdempotencyKey()
-const submitMessage = computed(() =>
-  (props.otherAttempts ?? 0) > 0
-    ? 'Submit this inspection? Other attempts on this claim will be deleted.'
-    : 'Submit this inspection? You cannot change the answers afterwards.',
-)
-function askSubmit() {
-  submitFailure.value = undefined
-  confirming.value = true
-}
-async function runSubmit() {
-  const s = state.value
-  if (!s) return
-  const res = await submitInspection(props.inspectionId, { expected_answer_seq: s.answer_seq }, submitKey)
-  if (res.ok) {
-    emit('submitted')
-    return
-  }
-  confirming.value = false
-  const code = res.error.code as string
-  if (code === 'StaleClaimState') {
-    submitKey = newIdempotencyKey()
-    return resync((m) => (failure.value = m))
-  }
-  submitFailure.value = res.error.message
-  if (res.error.code !== 'Transient') submitKey = newIdempotencyKey()
+function onStale() {
+  resync((m) => (failure.value = m))
 }
 </script>
 
@@ -241,16 +213,13 @@ async function runSubmit() {
             </span>
           </template>
         </div>
-        <Banner v-if="submitFailure" variant="danger" :message="submitFailure" />
-        <div v-if="state.done && state.editable" class="actions">
-          <Button label="Submit inspection" type="button" @click="askSubmit" />
-        </div>
-        <ConfirmDialog
-          v-model:open="confirming"
-          title="Submit inspection"
-          :message="submitMessage"
-          action-label="Submit"
-          :action="runSubmit"
+        <SubmitInspection
+          v-if="state.done && state.editable"
+          :inspection-id="inspectionId"
+          :answer-seq="state.answer_seq"
+          :other-attempts="otherAttempts"
+          @submitted="emit('submitted')"
+          @stale="onStale"
         />
         <p v-if="state.done && !state.editable" class="muted done">All questions answered.</p>
         <section v-if="!state.done && current" class="active-question-card" aria-label="Current question">

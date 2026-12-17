@@ -8,6 +8,7 @@ import Button from 'primevue/button'
 
 import ClaimDelete from '@/components/ClaimDelete.vue'
 import ClaimPhoto from '@/components/ClaimPhoto.vue'
+import ChatPanel from '@/components/ChatPanel.vue'
 import QuestionsPanel from '@/components/QuestionsPanel.vue'
 import InspectionStart from '@/components/InspectionStart.vue'
 import ClaimHeader from '@/components/ClaimHeader.vue'
@@ -81,11 +82,19 @@ onMounted(load)
         </aside>
         <section class="content">
           <div v-if="working" class="inspection-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected="true" class="tab active">Questions</button>
-            <button type="button" role="tab" aria-selected="false" class="tab" disabled>Chat</button>
+            <button type="button" role="tab" :aria-selected="working.mode === 'form'" :class="['tab', { active: working.mode === 'form' }]" :disabled="working.mode !== 'form'">Questions</button>
+            <button type="button" role="tab" :aria-selected="working.mode === 'chat'" :class="['tab', { active: working.mode === 'chat' }]" :disabled="working.mode !== 'chat'">Chat</button>
           </div>
+          <ChatPanel
+            v-if="working?.mode === 'chat'"
+            :key="`${working.id}-${claim.status}`"
+            :inspection-id="working.id"
+            :other-attempts="attempts.length - 1"
+            @submitted="router.replace(outcomePath(String(route.params.id)))"
+            @answered="(n) => { if (working) working.answered = n }"
+          />
           <QuestionsPanel
-            v-if="working"
+            v-else-if="working"
             :key="`${working.id}-${claim.status}`"
             :inspection-id="working.id"
             :other-attempts="attempts.length - 1"

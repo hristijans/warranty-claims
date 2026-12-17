@@ -379,3 +379,15 @@ async def test_a_new_message_while_waiting_proposes_again() -> None:
     texts = await rig.say("sorry, yes it is", "m2")
     assert len(rig.proposer.calls) == 2 and texts[-1].startswith("I understood: Yes")
     assert rig.proposer.calls[1]["idempotency_key"] != rig.proposer.calls[0]["idempotency_key"]
+
+
+@pytest.mark.anyio
+async def test_rejecting_asks_the_same_question_again_and_stores_nothing() -> None:
+    rig = Rig(Extractor(Extraction(is_answer=True, value=False)), Proposer(_ok("11", False)))
+    await rig.say("no", "m1")
+    await rig.service.reject(CLAIMS)
+    texts = await rig.texts()
+    assert texts[-1] == "No problem. Is the case swollen?" and not await rig.waiting()
+    assert rig.reader.answers == []
+    await rig.service.reject(CLAIMS)  # a repeated call changes nothing
+    assert await rig.texts() == texts

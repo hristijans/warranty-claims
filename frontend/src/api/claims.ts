@@ -170,3 +170,29 @@ export const editAnswer = (
       params: { path: { inspection_id: inspectionId, answer_id: answerId }, header: { 'Idempotency-Key': key } },
     }),
   )
+
+export type Proposal = components['schemas']['ProposalOut']
+export type ChatToken = components['schemas']['TokenOut']
+
+export const chatToken = (inspectionId: string) =>
+  settle<ChatToken>(
+    claimsClient.POST('/api/inspections/{inspection_id}/chat-token', { params: { path: { inspection_id: inspectionId } } }),
+  )
+
+export const getProposal = (id: string) =>
+  settle<Proposal>(claimsClient.GET('/api/proposals/{proposal_id}', { params: { path: { proposal_id: id } } }))
+
+export const confirmProposal = (id: string, normalizedValueHash: string, key: string) =>
+  settle<Proposal>(
+    claimsClient.POST('/api/proposals/{proposal_id}/confirm', {
+      body: { normalized_value_hash: normalizedValueHash },
+      params: { path: { proposal_id: id }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+export const rejectProposal = (id: string, key: string) =>
+  settle<Proposal>(
+    claimsClient.POST('/api/proposals/{proposal_id}/reject', {
+      params: { path: { proposal_id: id }, header: { 'Idempotency-Key': key } },
+    }),
+  )

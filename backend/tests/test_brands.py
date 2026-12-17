@@ -380,6 +380,7 @@ AI_COMMANDS = {
     "model_call.record",
     "proposal.propose",
     "proposal.confirm",
+    "proposal.reject",
 }  # service-token command, replays in test_model_calls.py and test_proposals.py
 
 POLICY_COMMANDS = {

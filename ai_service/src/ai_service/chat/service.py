@@ -153,6 +153,16 @@ class ChatService:
                 after = await self._run(claims, [])
             self._publish_new(claims, after, seen)
 
+    async def reject(self, claims: TokenClaims) -> None:
+        """The Technician discarded the proposal in Django: ask the same Question again."""
+        await self._check_live(claims)
+        async with self.hub.lock(claims.inspection_id):
+            seen = {getattr(m, "id", None) for m in await self._messages(claims)}
+            if not await self._waiting(claims):
+                return  # nothing pending here: a late or repeated call changes nothing
+            await self.graph.ainvoke(Command(resume="rejected"), self._config(claims))
+            self._publish_new(claims, await self._messages(claims), seen)
+
     async def _messages(self, claims: TokenClaims) -> list[BaseMessage]:
         state = await self.graph.aget_state(self._config(claims))
         return list(state.values.get("messages", [])) if state and state.values else []

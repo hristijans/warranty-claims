@@ -276,8 +276,18 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
         return {"node": NODE_INTAKE}  # stale or not askable: the next sync re-reads
 
     async def await_confirmation(state: ChatState) -> dict[str, Any]:
-        interrupt({"waiting_for": "confirmation"})  # nothing may happen before this line
-        return {"node": NODE_INTAKE}
+        answer = interrupt({"waiting_for": "confirmation"})  # nothing may happen before this line
+        if answer != "rejected":
+            return {"node": NODE_INTAKE}
+        # The Technician discarded the value in Django: ask the same Question again.
+        claim_id, iid = state["claim_id"], state["inspection_id"]
+        _, situation, seq = await _read(reader, claim_id, iid)
+        proposals = [i for i in _ids(state) if i.startswith(f"prop-{iid}-")]
+        if situation is None or not proposals:
+            return {"node": NODE_INTAKE}
+        text = f"No problem. {situation.question_text}"
+        message_id = f"rej-{proposals[-1].removeprefix('prop-')}"
+        return {"node": NODE_INTAKE, "messages": [_say(message_id, text)]}
 
     def after_sync(state: ChatState) -> str:
         return "reply" if state.get("node") == "reply" else END

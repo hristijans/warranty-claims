@@ -51,15 +51,15 @@ describe('ClaimView', () => {
     expect(w.findAll('button').some((b) => b.text() === 'Start inspection')).toBe(true)
   })
 
-  it('starts with Questions preselected and Chat disabled, then shows the attempt and tabs', async () => {
+  it('starts with Questions preselected and Chat enabled, then shows the attempt and tabs', async () => {
     const w = await open(() => json(200, { ok: true, result: CLAIM }), {
       'POST /api/claims/9/inspections': () => json(200, { ok: true, result: attempt(1) }),
     })
     await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
     const radios = w.findAll('input[type=radio]')
     expect((radios[0]!.element as HTMLInputElement).checked).toBe(true)
-    expect(radios[1]!.attributes('disabled')).toBeDefined()
-    expect(w.text()).toContain('Chat is not available yet.')
+    expect(radios[1]!.attributes('disabled')).toBeUndefined()
+    expect(w.text()).not.toContain('Chat is not available yet.')
     await w.findAll('button').find((b) => b.text() === 'Start')!.trigger('click')
     await flushPromises()
     const post = calls.find((c) => c.method === 'POST')!
@@ -71,6 +71,26 @@ describe('ClaimView', () => {
     expect(tabs.map((t) => t.text())).toEqual(['Questions', 'Chat'])
     expect(tabs[0]!.classes()).toContain('active')
     expect(tabs[1]!.attributes('disabled')).toBeDefined()
+  })
+
+  it('starting Chat opens a locked Chat tab with Questions disabled', async () => {
+    const chat = { ...attempt(1), mode: 'chat' }
+    const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'POST /api/claims/9/inspections': () => json(200, { ok: true, result: chat }),
+      'POST /api/inspections/1/chat-token': () => json(403, { ok: false, error: { code: 'ForbiddenPrincipal', message: 'no', details: null } }),
+    })
+    await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
+    await w.findAll('input[type=radio]')[1]!.setValue(true)
+    await w.findAll('button').find((b) => b.text() === 'Start')!.trigger('click')
+    await flushPromises()
+    const post = calls.find((c) => c.method === 'POST')!
+    expect(await post.clone().json()).toEqual({ mode: 'chat' })
+    const tabs = w.findAll('.inspection-tabs .tab')
+    expect(tabs[1]!.classes()).toContain('active')
+    expect(tabs[0]!.attributes('disabled')).toBeDefined()
+    expect(w.find('.chat-panel').exists() || w.text().includes('You do not have access.')).toBe(true)
+    expect(w.find('.questions').exists()).toBe(false)
+    expect(w.get('.attempts-list').text()).toContain('Chat')
   })
 
   it('lists earlier attempts newest first and offers another attempt', async () => {

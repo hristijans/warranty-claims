@@ -49,11 +49,10 @@ async function start() {
           <span class="title">Questions</span>
           <span class="hint">Answer the policy's questions one at a time.</span>
         </label>
-        <label class="option disabled">
-          <input type="radio" name="mode" value="chat" disabled />
+        <label :class="['option', { selected: mode === 'chat' }]">
+          <input v-model="mode" type="radio" name="mode" value="chat" :disabled="busy" />
           <span class="title">Chat</span>
           <span class="hint">Describe the battery in your own words.</span>
-          <span class="note">Chat is not available yet.</span>
         </label>
       </div>
       <Banner v-if="failure" variant="danger" :message="failure" />
@@ -83,15 +82,10 @@ async function start() {
 .option.selected {
   border-color: var(--p-graphite-accent);
 }
-.option.disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 .title {
   font-weight: 600;
 }
-.hint,
-.note {
+.hint {
   color: var(--p-graphite-muted);
 }
 .buttons {

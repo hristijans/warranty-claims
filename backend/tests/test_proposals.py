@@ -294,3 +294,49 @@ def test_every_tool_target_is_a_registered_propose_command_and_never_a_user_comm
             assert tool.target.startswith("proposal.propose")
     assert PROPOSE_COMMANDS.isdisjoint({"proposal.confirm", "inspection.submit"})
     assert not any("confirm" in t.target or "submit" in t.target for t in TOOLS)
+
+
+def _reject(client: Client, proposal: str, key: str = "r1") -> Any:
+    return client.post(
+        f"/api/proposals/{proposal}/reject",
+        content_type="application/json",
+        headers={"Idempotency-Key": key},
+    )
+
+
+def test_reject_discards_the_proposal_and_writes_no_answer(ctx: Ctx, customer: Customer) -> None:
+    tech, _, _, result = _made(ctx, customer)
+    response = _reject(tech, result["id"])
+    assert response.status_code == 200, response.content
+    assert response.json()["result"]["status"] == "expired"
+    assert Answer.objects.count() == 0 and Inspection.objects.get().answer_seq == 0
+    assert Proposal.objects.get().expired_at is not None
+    assert AuditEntry.objects.filter(command="proposal.reject").count() == 1
+    # a rejected proposal can no longer be confirmed
+    assert _confirm(tech, result["id"], result["normalized_value_hash"]).status_code == 409
+    # rejecting again with a new key changes nothing
+    assert _reject(tech, result["id"], "r2").status_code == 200
+
+
+def test_reject_is_for_the_owner_technician_only(ctx: Ctx, customer: Customer) -> None:
+    tech, _, user, result = _made(ctx, customer)
+    anonymous = Client().post(
+        f"/api/proposals/{result['id']}/reject",
+        content_type="application/json",
+        headers={"Idempotency-Key": "x"},
+    )
+    assert anonymous.status_code in (401, 403)
+    service = Client().post(
+        f"/api/proposals/{result['id']}/reject",
+        content_type="application/json",
+        headers={"Idempotency-Key": "y", "Authorization": TOKEN, "X-On-Behalf-Of": user},
+    )
+    assert service.status_code == 403
+    assert Proposal.objects.get().expired_at is None
+
+
+def test_a_confirmed_proposal_cannot_be_rejected(ctx: Ctx, customer: Customer) -> None:
+    tech, _, _, result = _made(ctx, customer)
+    assert _confirm(tech, result["id"], result["normalized_value_hash"]).status_code == 200
+    assert _reject(tech, result["id"]).status_code == 409
+    assert Answer.objects.count() == 1
