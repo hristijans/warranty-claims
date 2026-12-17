@@ -1060,6 +1060,169 @@
           }
         }
       }
+    },
+    "/api/proposals/{proposal_id}/confirm": {
+      "post": {
+        "operationId": "claims_proposal_api_confirm_proposal",
+        "summary": "Confirm Proposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "claims_proposal_api_read_proposal",
+        "summary": "Read Proposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inspections/{inspection_id}/chat-token": {
+      "post": {
+        "operationId": "claims_chat_token_api_mint_chat_token",
+        "summary": "Mint Chat Token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "schema": {
+              "title": "Inspection Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2067,34 +2230,6 @@
         "title": "EditIn",
         "type": "object"
       },
-      "ClauseOut": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "page",
-          "text"
-        ],
-        "title": "ClauseOut",
-        "type": "object"
-      },
       "PolicyContent": {
         "properties": {
           "claim_id": {
@@ -2107,14 +2242,14 @@
           },
           "guidance": {
             "items": {
-              "$ref": "#/components/schemas/ClauseOut"
+              "$ref": "#/components/schemas/QuotedClauseOut"
             },
             "title": "Guidance",
             "type": "array"
           },
           "clauses": {
             "items": {
-              "$ref": "#/components/schemas/ClauseOut"
+              "$ref": "#/components/schemas/QuotedClauseOut"
             },
             "title": "Clauses",
             "type": "array"
@@ -2145,6 +2280,34 @@
           "result"
         ],
         "title": "PolicyEnvelope",
+        "type": "object"
+      },
+      "QuotedClauseOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "page",
+          "text"
+        ],
+        "title": "QuotedClauseOut",
         "type": "object"
       },
       "SubmitIn": {
@@ -2197,7 +2360,7 @@
           "clause": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ClauseOut"
+                "$ref": "#/components/schemas/QuotedClauseOut"
               },
               {
                 "type": "null"
@@ -2223,6 +2386,156 @@
           "claim"
         ],
         "title": "OutcomeOut",
+        "type": "object"
+      },
+      "ProposalEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ProposalOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "ProposalEnvelope",
+        "type": "object"
+      },
+      "ProposalOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inspection_id": {
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "question_text": {
+            "title": "Question Text",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "normalized_value_hash": {
+            "title": "Normalized Value Hash",
+            "type": "string"
+          },
+          "answer_seq": {
+            "title": "Answer Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "inspection_id",
+          "question_id",
+          "question_text",
+          "fact_id",
+          "value",
+          "unit",
+          "status",
+          "normalized_value_hash",
+          "answer_seq"
+        ],
+        "title": "ProposalOut",
+        "type": "object"
+      },
+      "ConfirmIn": {
+        "properties": {
+          "normalized_value_hash": {
+            "title": "Normalized Value Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "normalized_value_hash"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
+      "TokenEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/TokenOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "TokenEnvelope",
+        "type": "object"
+      },
+      "TokenOut": {
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "title": "TokenOut",
         "type": "object"
       }
     }

@@ -1,0 +1,193 @@
+{
+  "components": {
+    "schemas": {
+      "AgentMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "role": {
+            "default": "agent",
+            "enum": [
+              "agent",
+              "technician"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "agent_message",
+            "default": "agent_message",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "text"
+        ],
+        "title": "AgentMessage",
+        "type": "object"
+      },
+      "AuthExpired": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "auth_expired",
+            "default": "auth_expired",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "AuthExpired",
+        "type": "object"
+      },
+      "ChatEvent": {
+        "discriminator": {
+          "mapping": {
+            "agent_message": "#/components/schemas/AgentMessage",
+            "auth_expired": "#/components/schemas/AuthExpired",
+            "error": "#/components/schemas/ErrorEvent",
+            "proposal_created": "#/components/schemas/ProposalCreated",
+            "recommendation_ready": "#/components/schemas/RecommendationReady",
+            "typing": "#/components/schemas/Typing"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AgentMessage"
+          },
+          {
+            "$ref": "#/components/schemas/ProposalCreated"
+          },
+          {
+            "$ref": "#/components/schemas/RecommendationReady"
+          },
+          {
+            "$ref": "#/components/schemas/Typing"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AuthExpired"
+          }
+        ]
+      },
+      "ErrorEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "too_long",
+              "empty",
+              "unavailable",
+              "blocked",
+              "closed",
+              "invalid"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorEvent",
+        "type": "object"
+      },
+      "ProposalCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "proposal_created",
+            "default": "proposal_created",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "question_id"
+        ],
+        "title": "ProposalCreated",
+        "type": "object"
+      },
+      "RecommendationReady": {
+        "additionalProperties": false,
+        "properties": {
+          "answer_seq": {
+            "title": "Answer Seq",
+            "type": "integer"
+          },
+          "inspection_id": {
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "recommendation_id": {
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "recommendation_ready",
+            "default": "recommendation_ready",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "inspection_id",
+          "answer_seq"
+        ],
+        "title": "RecommendationReady",
+        "type": "object"
+      },
+      "Typing": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "typing",
+            "default": "typing",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "Typing",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "chat events",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {}
+}

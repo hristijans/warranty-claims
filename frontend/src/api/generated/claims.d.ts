@@ -295,6 +295,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Proposal */
+        post: operations["claims_proposal_api_confirm_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Proposal */
+        get: operations["claims_proposal_api_read_proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inspections/{inspection_id}/chat-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mint Chat Token */
+        post: operations["claims_chat_token_api_mint_chat_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -671,17 +722,6 @@ export interface components {
             /** Expected Answer Seq */
             expected_answer_seq: number;
         };
-        /** ClauseOut */
-        ClauseOut: {
-            /** Id */
-            id: string;
-            /** Label */
-            label: string;
-            /** Page */
-            page: number;
-            /** Text */
-            text: string;
-        };
         /** PolicyContent */
         PolicyContent: {
             /** Claim Id */
@@ -689,9 +729,9 @@ export interface components {
             /** Brand */
             brand: string;
             /** Guidance */
-            guidance: components["schemas"]["ClauseOut"][];
+            guidance: components["schemas"]["QuotedClauseOut"][];
             /** Clauses */
-            clauses: components["schemas"]["ClauseOut"][];
+            clauses: components["schemas"]["QuotedClauseOut"][];
         };
         /** PolicyEnvelope */
         PolicyEnvelope: {
@@ -701,6 +741,17 @@ export interface components {
              */
             ok: true;
             result: components["schemas"]["PolicyContent"];
+        };
+        /** QuotedClauseOut */
+        QuotedClauseOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Page */
+            page: number;
+            /** Text */
+            text: string;
         };
         /** SubmitIn */
         SubmitIn: {
@@ -725,10 +776,66 @@ export interface components {
             outcome: "replace" | "repair" | "reject" | "awaiting_review";
             /** Message */
             message: string;
-            clause: components["schemas"]["ClauseOut"] | null;
+            clause: components["schemas"]["QuotedClauseOut"] | null;
             /** Answers */
             answers: components["schemas"]["AnsweredOut"][];
             claim: components["schemas"]["ClaimOut"];
+        };
+        /** ProposalEnvelope */
+        ProposalEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["ProposalOut"];
+        };
+        /** ProposalOut */
+        ProposalOut: {
+            /** Id */
+            id: string;
+            /** Inspection Id */
+            inspection_id: string;
+            /** Question Id */
+            question_id: string;
+            /** Question Text */
+            question_text: string;
+            /** Fact Id */
+            fact_id: string;
+            /** Value */
+            value: boolean | string | string[];
+            /** Unit */
+            unit: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "confirmed" | "expired";
+            /** Normalized Value Hash */
+            normalized_value_hash: string;
+            /** Answer Seq */
+            answer_seq: number;
+        };
+        /** ConfirmIn */
+        ConfirmIn: {
+            /** Normalized Value Hash */
+            normalized_value_hash: string;
+        };
+        /** TokenEnvelope */
+        TokenEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["TokenOut"];
+        };
+        /** TokenOut */
+        TokenOut: {
+            /** Token */
+            token: string;
+            /** Expires At */
+            expires_at: string;
         };
     };
     responses: never;
@@ -1420,6 +1527,123 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_proposal_api_confirm_proposal: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_proposal_api_read_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalEnvelope"];
+                };
+            };
+        };
+    };
+    claims_chat_token_api_mint_chat_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

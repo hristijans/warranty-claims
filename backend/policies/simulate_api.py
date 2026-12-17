@@ -8,7 +8,7 @@ from ninja import Router, Schema
 
 from claims.answering import clean_value, engine_value
 from claims.api import shop_today
-from claims.clause_lookup import ClauseOut, clause_list
+from claims.clause_lookup import QuotedClauseOut, clause_list
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope, FieldError, validation_error
 from commands.rulesets import StoredRuleSetUnusable, load_rule_set
 from commands.service import error_response
@@ -44,7 +44,7 @@ class SimulationOut(Schema):
     outcome: str | None = None
     deciding_rule_id: str | None = None
     matching_rule_ids: list[str] | None = None
-    clause: ClauseOut | None = None
+    clause: QuotedClauseOut | None = None
     reason: str | None = None
     rule_ids: list[str] | None = None
     fact_ids: list[str] | None = None
@@ -98,7 +98,7 @@ def _answers(rule_set: RuleSet, given: dict[str, Any]) -> dict[str, Any]:
     return engine
 
 
-def _clause(upload: Any, recommendation: Recommendation) -> ClauseOut | None:
+def _clause(upload: Any, recommendation: Recommendation) -> QuotedClauseOut | None:
     ref = recommendation.source_clause
     clauses, spans = clause_list(upload)
     clause_id = spans.get((ref.char_start, ref.char_end))

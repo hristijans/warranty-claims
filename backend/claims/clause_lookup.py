@@ -6,7 +6,7 @@ from policies import clauses as logic
 from policies.models import AttemptStatus, Clause, PolicyUpload, UploadAttempt
 
 
-class ClauseOut(Schema):
+class QuotedClauseOut(Schema):
     id: str
     label: str
     page: int
@@ -20,10 +20,10 @@ def _attempt(upload: PolicyUpload) -> UploadAttempt | None:
     return found if found is not None and found.text_file else None
 
 
-def clause_list(upload: PolicyUpload) -> tuple[list[ClauseOut], dict[tuple[int, int], str]]:
+def clause_list(upload: PolicyUpload) -> tuple[list[QuotedClauseOut], dict[tuple[int, int], str]]:
     """Clauses in order, and a map from (start, end) character span to clause id."""
     attempt = _attempt(upload)
-    clauses: list[ClauseOut] = []
+    clauses: list[QuotedClauseOut] = []
     spans: dict[tuple[int, int], str] = {}
     if attempt is not None:
         with attempt.text_file.open("rb") as handle:
@@ -38,7 +38,7 @@ def clause_list(upload: PolicyUpload) -> tuple[list[ClauseOut], dict[tuple[int, 
             ]
         for clause_id, label, start, end in ordered:
             clauses.append(
-                ClauseOut(
+                QuotedClauseOut(
                     id=clause_id,
                     label=f"C{label}",
                     page=logic.page_of(attempt.page_offsets, start),

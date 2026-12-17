@@ -71,6 +71,9 @@ MEDIA_ROOT = Path(optional("MEDIA_ROOT", str(BASE_DIR / "media")))
 AI_SERVICE_TOKEN = optional("AI_SERVICE_TOKEN", "")
 # Postgres role the AI service connects as; the migration grants it the ai_read views only.
 AI_DB_ROLE = optional("POSTGRES_AI_USER", "ai_app")
+# Signs the short-lived chat stream token the AI service verifies; empty disables minting.
+CHAT_TOKEN_SECRET = optional("CHAT_TOKEN_SECRET", "")
+CHAT_TOKEN_TTL_SECONDS = int(optional("CHAT_TOKEN_TTL_SECONDS", "300"))
 # Broker the ai worker listens on; the backend only publishes to it.
 AI_BROKER_URL = optional("AI_BROKER_URL", "")
 # Extraction results carry the whole policy text as JSON (up to 5M characters).

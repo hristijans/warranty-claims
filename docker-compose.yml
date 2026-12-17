@@ -61,6 +61,7 @@ services:
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
+      CHAT_TOKEN_SECRET: ${CHAT_TOKEN_SECRET:?CHAT_TOKEN_SECRET is required}
       AI_BROKER_URL: redis://valkey:6379/1
       MEDIA_ROOT: /data/media
     volumes:
@@ -103,6 +104,7 @@ services:
       AI_BROKER_URL: redis://valkey:6379/1
       BACKEND_URL: http://backend:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
+      CHAT_TOKEN_SECRET: ${CHAT_TOKEN_SECRET:?CHAT_TOKEN_SECRET is required}
       # The AI database role: customer-free views and checkpoint tables only.
       POSTGRES_HOST: postgres
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}

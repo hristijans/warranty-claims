@@ -71,7 +71,7 @@ export const removePhoto = (claimId: string, key: string) =>
   )
 
 export type PolicyContent = components['schemas']['PolicyContent']
-export type PolicyClause = components['schemas']['ClauseOut']
+export type PolicyClause = components['schemas']['QuotedClauseOut']
 
 export const claimPolicy = (claimId: string) =>
   settle<PolicyContent>(claimsClient.GET('/api/claims/{claim_id}/policy', { params: { path: { claim_id: claimId } } }))

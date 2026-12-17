@@ -58,3 +58,7 @@ def ollama_base_url() -> str | None:
 
 def max_output_retries() -> int:
     return int(os.environ.get("AI_MODEL_MAX_RETRIES", "2"))
+
+
+def chat_token_secret() -> str:
+    return os.environ.get("CHAT_TOKEN_SECRET", "")

@@ -12,7 +12,7 @@ from commands.errors import CommandError, ErrorEnvelope, validation_error
 from commands.service import error_response
 
 from .answer_api import AnsweredOut, _state
-from .clause_lookup import ClauseOut, clause_list
+from .clause_lookup import QuotedClauseOut, clause_list
 from .common import ClaimOut
 from .common import out as _out
 from .common import pk as _pk
@@ -35,7 +35,7 @@ ESCALATION_MESSAGE = (
 class OutcomeOut(Schema):
     outcome: Literal["replace", "repair", "reject", "awaiting_review"]
     message: str
-    clause: ClauseOut | None
+    clause: QuotedClauseOut | None
     answers: list[AnsweredOut]
     claim: ClaimOut
 

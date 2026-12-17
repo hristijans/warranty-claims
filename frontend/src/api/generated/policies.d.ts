@@ -461,6 +461,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate
+         * @description Not a command: no idempotency key, no audit, no rows written.
+         */
+        post: operations["policies_simulate_api_simulate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1303,6 +1323,73 @@ export interface components {
             /** History */
             history: components["schemas"]["HistoryItem"][];
             content: components["schemas"]["RuleSetOut"];
+        };
+        /** QuotedClauseOut */
+        QuotedClauseOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Page */
+            page: number;
+            /** Text */
+            text: string;
+        };
+        /** SimulationEnvelope */
+        SimulationEnvelope: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["SimulationOut"];
+        };
+        /** SimulationOut */
+        SimulationOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Engine Version */
+            engine_version: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "next_question" | "recommendation" | "escalation";
+            /** Question Id */
+            question_id?: string | null;
+            /** Question Text */
+            question_text?: string | null;
+            /** Fact Id */
+            fact_id?: string | null;
+            /** Outcome */
+            outcome?: string | null;
+            /** Deciding Rule Id */
+            deciding_rule_id?: string | null;
+            /** Matching Rule Ids */
+            matching_rule_ids?: string[] | null;
+            clause?: components["schemas"]["QuotedClauseOut"] | null;
+            /** Reason */
+            reason?: string | null;
+            /** Rule Ids */
+            rule_ids?: string[] | null;
+            /** Fact Ids */
+            fact_ids?: string[] | null;
+        };
+        /** SimulateIn */
+        SimulateIn: {
+            /**
+             * Answers
+             * @default {}
+             */
+            answers: {
+                [key: string]: unknown;
+            };
+            /** As Of */
+            as_of?: string | null;
         };
     };
     responses: never;
@@ -2874,6 +2961,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_simulate_api_simulate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationEnvelope"];
                 };
             };
             /** @description Forbidden */

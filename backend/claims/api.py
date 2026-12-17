@@ -403,3 +403,7 @@ api.add_router("", outcome_router)
 from .proposal_api import router as proposal_router  # noqa: E402
 
 api.add_router("", proposal_router)
+
+from .chat_token_api import router as chat_token_router  # noqa: E402
+
+api.add_router("", chat_token_router)

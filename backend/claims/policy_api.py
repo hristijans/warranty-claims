@@ -10,7 +10,7 @@ from accounts.models import ROLE_TECHNICIAN
 from accounts.permissions import require_role
 from policies.models import GuidanceText
 
-from .clause_lookup import ClauseOut, clause_list
+from .clause_lookup import QuotedClauseOut, clause_list
 from .common import pk as _pk
 from .models import Claim
 
@@ -21,8 +21,8 @@ _technician = require_role(ROLE_TECHNICIAN)
 class PolicyContent(Schema):
     claim_id: str
     brand: str
-    guidance: list[ClauseOut]
-    clauses: list[ClauseOut]
+    guidance: list[QuotedClauseOut]
+    clauses: list[QuotedClauseOut]
 
 
 class PolicyEnvelope(Schema):
