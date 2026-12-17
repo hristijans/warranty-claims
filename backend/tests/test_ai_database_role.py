@@ -107,3 +107,19 @@ def test_role_owns_its_checkpoint_rows_only(ai_conn: psycopg.Connection[Any]) ->
 def test_granting_to_a_missing_role_is_a_no_op() -> None:
     with connection.cursor() as cursor:
         assert ai_schema.grant_ai_role(cursor, "no_such_role_anywhere") is False
+
+
+def test_the_evaluation_view_exposes_no_outcome(
+    ai_conn: psycopg.Connection[Any], ctx: Ctx, customer: Customer
+) -> None:
+    _setup(ctx, customer)
+    cursor = ai_conn.execute("SELECT * FROM ai_read.evaluation")
+    assert [d.name for d in cursor.description or []] == [
+        "id",
+        "inspection_id",
+        "answer_seq",
+        "kind",
+    ]
+    with pytest.raises(psycopg.errors.UndefinedColumn):
+        ai_conn.execute("SELECT outcome FROM ai_read.evaluation")
+    _fails(ai_conn, "SELECT outcome FROM public.claims_evaluation")

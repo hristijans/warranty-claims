@@ -3,6 +3,7 @@
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -35,7 +36,13 @@ class ModelGateway:
         self._retries = config.max_output_retries() if max_retries is None else max_retries
 
     async def call(
-        self, task: str, prompt: Prompt, variables: dict[str, str], user_text: str, schema: type[T]
+        self,
+        task: str,
+        prompt: Prompt,
+        variables: dict[str, str],
+        user_text: str,
+        schema: type[T],
+        reject: Callable[[str], bool] | None = None,
     ) -> T:
         """Return validated output, or raise. The audit event is written before any result is."""
         cfg, model = self._registry.model(task)
@@ -82,6 +89,8 @@ class ModelGateway:
             tokens_out += usage["output_tokens"] if usage else len(str(reply.content)) // 4
             text = str(reply.content)
             output_hash = hashlib.sha256(text.encode()).hexdigest()
+            if reject is not None and reject(text):
+                continue  # counts as an invalid attempt and is retried within the bound
             try:
                 result = schema.model_validate_json(text)
             except (ValidationError, ValueError):

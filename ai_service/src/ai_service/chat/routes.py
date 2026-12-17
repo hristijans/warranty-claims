@@ -99,3 +99,23 @@ async def post_message(
     except Refused as refused:
         return JSONResponse(refused.event.model_dump(), status_code=refused.status)
     return Accepted(message_id=body.message_id, duplicate=not fresh)
+
+
+@router.post("/{inspection_id}/resume", response_model=None, status_code=202)
+async def resume(
+    request: Request,
+    inspection_id: int,
+    authorization: Annotated[str | None, Header()] = None,
+) -> JSONResponse:
+    """Ids only: a confirmation committed in Django. The graph re-reads state to decide."""
+    auth = _authorise(authorization, inspection_id)
+    if isinstance(auth, JSONResponse):
+        return auth
+    service = _service(request)
+    if service is None:
+        return _unavailable()
+    try:
+        await service.resume(auth)
+    except Refused as refused:
+        return JSONResponse(refused.event.model_dump(), status_code=refused.status)
+    return JSONResponse({"resumed": True}, status_code=202)

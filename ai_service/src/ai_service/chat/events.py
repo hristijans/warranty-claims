@@ -10,7 +10,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-OUTCOME_WORDS = re.compile(r"\b(replace|repair|reject|escalate|escalation)\b", re.IGNORECASE)
+OUTCOME_WORDS = re.compile(
+    r"\b(replace|repair|reject|approve|qualify|escalate|escalation)\b", re.IGNORECASE
+)
 
 
 class _Event(BaseModel):

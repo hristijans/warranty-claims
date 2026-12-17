@@ -50,3 +50,11 @@ class ViewReader:
             )
             names = [d.name for d in cursor.description or []]
             return [dict(zip(names, r, strict=True)) for r in await cursor.fetchall()]
+
+    async def evaluation(self, inspection_id: int) -> dict[str, Any] | None:
+        """The engine's current result by id and kind; never an outcome."""
+        return await self._one(
+            "SELECT id, inspection_id, answer_seq, kind FROM ai_read.evaluation "
+            "WHERE inspection_id = %s",
+            inspection_id,
+        )

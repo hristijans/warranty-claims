@@ -13,7 +13,7 @@ from ai_service.chat.hub import EventHub
 from ai_service.chat.service import ChatService
 from ai_service.chat.token import TokenInvalid, verify
 from ai_service.checkpoint import make_checkpointer
-from ai_service.graphs.chat import build_chat_graph
+from ai_service.graphs.chat import Deps
 from ai_service.views import ViewReader, open_pool
 from claims.models import Claim, ClaimStatus, Inspection
 from commands.models import AuditEntry
@@ -128,8 +128,8 @@ def test_the_stream_shows_the_current_question_from_the_real_views(
         await pool.open(wait=True)
         try:
             reader = ViewReader(pool)
-            graph = build_chat_graph(make_checkpointer(pool), reader)
-            service = ChatService(graph, reader, EventHub())
+            deps = Deps(reader, None, None, lambda *_: None)  # type: ignore[arg-type]
+            service = ChatService.create(make_checkpointer(pool), deps, EventHub())
             stream = service.stream(claims)
             first = await anext(stream)
             await stream.aclose()

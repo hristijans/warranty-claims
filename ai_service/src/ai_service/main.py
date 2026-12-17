@@ -4,12 +4,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ai_service import config
+from ai_service.agents.proposals import ProposalClient
 from ai_service.chat.hub import EventHub
 from ai_service.chat.routes import router as chat_router
 from ai_service.chat.service import ChatService
 from ai_service.checkpoint import make_checkpointer
-from ai_service.graphs.chat import build_chat_graph
+from ai_service.graphs.chat import Deps
 from ai_service.health import router as health_router
+from ai_service.models.audit import BackendAudit
+from ai_service.models.gateway import ModelGateway
+from ai_service.models.registry import ModelRegistry
 from ai_service.views import ViewReader, open_pool
 
 
@@ -24,12 +28,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.pool = pool
     app.state.views = ViewReader(pool)
     app.state.checkpointer = make_checkpointer(pool)
-    app.state.chat = ChatService(
-        build_chat_graph(app.state.checkpointer, app.state.views), app.state.views, EventHub()
-    )
+    audit: BackendAudit | None = None
+    proposals: ProposalClient | None = None
+    try:
+        audit, proposals = BackendAudit(), ProposalClient()
+        deps = Deps(
+            reader=app.state.views,
+            gateway=ModelGateway(ModelRegistry(), audit),
+            proposer=proposals,
+            emit=lambda _i, _e: None,  # replaced by ChatService.create
+        )
+        app.state.chat = ChatService.create(app.state.checkpointer, deps, EventHub())
+    except RuntimeError:
+        pass  # backend settings missing: chat answers 503, the rest of the service still runs
     try:
         yield
     finally:
+        if audit is not None:
+            await audit.aclose()
+        if proposals is not None:
+            await proposals.aclose()
         await pool.close()
 
 

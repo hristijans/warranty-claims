@@ -75,9 +75,16 @@ VIEW_STATEMENTS = (
         JOIN public.claims_inspection i ON i.id = a.inspection_id
         JOIN public.claims_claim c ON c.id = i.claim_id
         WHERE a.superseded_at IS NULL AND i.deleted_at IS NULL AND c.deleted_at IS NULL""",
+    # The engine's current result, by id and kind only: the service never sees an outcome or clause.
+    f"""CREATE OR REPLACE VIEW {VIEW_SCHEMA}.evaluation AS
+        SELECT e.id, e.inspection_id, e.answer_seq, e.kind
+        FROM public.claims_evaluation e
+        JOIN public.claims_inspection i ON i.id = e.inspection_id
+        JOIN public.claims_claim c ON c.id = i.claim_id
+        WHERE e.superseded_at IS NULL AND i.deleted_at IS NULL AND c.deleted_at IS NULL""",
 )
 
-VIEW_NAMES = ("claim", "inspection", "pinned_rule_set", "current_answer")
+VIEW_NAMES = ("claim", "inspection", "pinned_rule_set", "current_answer", "evaluation")
 CHECKPOINT_TABLES = (
     "checkpoint_migrations",
     "checkpoints",
