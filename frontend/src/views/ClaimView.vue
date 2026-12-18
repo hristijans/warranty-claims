@@ -15,6 +15,7 @@ import ChatPanel from '@/components/ChatPanel.vue'
 import QuestionsPanel from '@/components/QuestionsPanel.vue'
 import InspectionStart from '@/components/InspectionStart.vue'
 import ClaimHeader from '@/components/ClaimHeader.vue'
+import EscalationReview from '@/components/EscalationReview.vue'
 
 const route = useRoute()
 const isAdmin = useAuthStore().user?.role === 'admin'
@@ -106,6 +107,12 @@ onMounted(load)
             </li>
           </ul>
           <p v-else class="muted">No answers yet.</p>
+          <EscalationReview
+            v-if="claim.status === 'awaiting_admin_decision'"
+            :claim-id="claim.id"
+            :claim-label="claim.claim_id"
+            @refresh="load"
+          />
           <RouterLink :to="listPath">Back to {{ listLabel }}</RouterLink>
         </section>
         <section v-else class="content">

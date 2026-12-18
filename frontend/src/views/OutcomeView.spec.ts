@@ -51,6 +51,18 @@ describe('OutcomeView', () => {
     expect(w.findAll('button').some((b) => /download/i.test(b.text()))).toBe(false)
   })
 
+  it('shows an Admin reason as an extra line, escaped, and no clause when the rule has none', async () => {
+    const { wrapper: w } = await open(() =>
+      json(200, {
+        ok: true,
+        result: { outcome: 'repair', message: MESSAGES.repair, clause: null, reason: 'Goodwill <b>repair</b>', answers: [], claim: { ...CLAIM, outcome: 'repair' } },
+      }),
+    )
+    expect(w.get('.reason').text()).toBe('Reason: Goodwill <b>repair</b>')
+    expect(w.find('.reason b').exists()).toBe(false)
+    expect(w.find('.clause').exists()).toBe(false)
+  })
+
   it('shows the escalation message with no clause for an escalated claim', async () => {
     const { wrapper: w } = await open(() =>
       json(200, {

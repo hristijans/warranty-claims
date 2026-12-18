@@ -106,6 +106,34 @@ export const outcomePdfUrl = (claimId: string) => `/api/claims/${claimId}/outcom
 export const listAllClaims = (q: string, page: number): Promise<Envelope<ClaimPage>> =>
   settle<ClaimPage>(claimsClient.GET('/api/claims/all', { params: { query: { q, page } } }))
 
+export const listAwaitingReview = (page: number): Promise<Envelope<ClaimPage>> =>
+  settle<ClaimPage>(claimsClient.GET('/api/claims/awaiting-review', { params: { query: { page } } }))
+
+export type Escalation = components['schemas']['EscalationOut']
+
+/** Code "StaleClaimState" means the claim is no longer awaiting a decision. */
+export async function getEscalation(claimId: string): Promise<Envelope<Escalation>> {
+  try {
+    const call = await claimsClient.GET('/api/claims/{claim_id}/escalation', { params: { path: { claim_id: claimId } } })
+    if (call.response.status === 404) {
+      return { ok: false, error: { code: 'NotFound' as never, message: 'This claim no longer exists.', details: null } }
+    }
+    return settle<Escalation>(Promise.resolve(call))
+  } catch {
+    return settle<Escalation>(Promise.reject(new Error('network')))
+  }
+}
+
+export type DecideOutcome = 'replace' | 'repair' | 'reject'
+
+export const decideClaim = (claimId: string, body: { outcome: DecideOutcome; reason: string }, key: string) =>
+  settle<Claim>(
+    claimsClient.POST('/api/claims/{claim_id}/decide', {
+      body,
+      params: { path: { claim_id: claimId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
 export const deleteClaim = (id: string, key: string) =>
   settle<Claim>(
     claimsClient.DELETE('/api/claims/{claim_id}', {

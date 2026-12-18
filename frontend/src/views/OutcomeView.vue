@@ -69,6 +69,7 @@ const answered = (a: Outcome['answers'][number]) => {
             <RouterLink :to="`/claims/${claimId}/policy?clause=${outcome.clause.label}`">Read in policy</RouterLink>
           </p>
         </template>
+        <p v-if="outcome.reason" class="muted reason">Reason: {{ outcome.reason }}</p>
         <ul v-if="outcome.answers.length" class="muted answers" aria-label="Answers">
           <li v-for="a in outcome.answers" :key="a.answer_id">{{ a.text }} {{ answered(a) }}<template v-if="a.unit"> {{ a.unit }}</template></li>
         </ul>

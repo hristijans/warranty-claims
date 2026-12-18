@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "catalog",
     "customers",
     "claims",
+    "notifications",
     "policies",
     "health",
 ]

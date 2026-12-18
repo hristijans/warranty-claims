@@ -43,6 +43,7 @@ class Claim(models.Model):
         max_length=30, choices=ClaimStatus.choices, default=ClaimStatus.OPENED
     )
     deleted_at = models.DateTimeField(null=True, blank=True)  # soft delete (Story 4.4)
+    escalated_at = models.DateTimeField(null=True, blank=True)  # when it began awaiting an Admin
     created_at = models.DateTimeField(default=timezone.now)
 
     objects = LiveClaims()

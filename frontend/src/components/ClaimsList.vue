@@ -6,15 +6,17 @@ import InputText from 'primevue/inputtext'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { listAllClaims, listClaims, statusLabel, type ClaimRow } from '@/api/claims'
+import { listAllClaims, listAwaitingReview, listClaims, statusLabel, type ClaimRow } from '@/api/claims'
+import { relativeTime } from '@/api/notifications'
 import Banner from '@/components/Banner.vue'
 import ClaimDelete from '@/components/ClaimDelete.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import OutcomeBadge from '@/components/OutcomeBadge.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
-const props = defineProps<{ scope: 'mine' | 'all' }>()
-const admin = props.scope === 'all'
+const props = defineProps<{ scope: 'mine' | 'all' | 'queue' }>()
+const queue = props.scope === 'queue'
+const admin = props.scope !== 'mine'
 
 const router = useRouter()
 const query = ref('')
@@ -32,7 +34,7 @@ async function load() {
   const mine = ++generation
   loading.value = true
   loadError.value = undefined
-  const res = await (admin ? listAllClaims : listClaims)(query.value.trim(), page.value)
+  const res = await (queue ? listAwaitingReview(page.value) : (admin ? listAllClaims : listClaims)(query.value.trim(), page.value))
   if (mine !== generation) return
   if (res.ok) {
     items.value = res.result.items
@@ -62,7 +64,9 @@ const go = (n: number) => {
   void load()
 }
 const finished = (c: ClaimRow) => ['decided', 'awaiting_admin_decision'].includes(c.status)
-const open = (e: { data: ClaimRow }) => router.push(finished(e.data) ? `/claims/${e.data.id}/outcome` : `/claims/${e.data.id}`)
+const open = (e: { data: ClaimRow }) =>
+  router.push(finished(e.data) && !queue ? `/claims/${e.data.id}/outcome` : `/claims/${e.data.id}`)
+const since = (c: ClaimRow) => (c.waiting_since ? relativeTime(c.waiting_since) : '')
 const deletable = (c: ClaimRow) => ['opened', 'gathering_evidence'].includes(c.status)
 const newClaim = () => router.push('/claims/new')
 </script>
@@ -70,8 +74,8 @@ const newClaim = () => router.push('/claims/new')
 <template>
   <main class="screen">
     <header class="head">
-      <h1>{{ admin ? 'All claims' : 'My claims' }}</h1>
-      <InputText v-model="query" class="search" placeholder="Search" aria-label="Search claims" />
+      <h1>{{ queue ? 'Awaiting review' : admin ? 'All claims' : 'My claims' }}</h1>
+      <InputText v-if="!queue" v-model="query" class="search" placeholder="Search" aria-label="Search claims" />
       <span class="count" aria-live="polite">{{ total }} {{ total === 1 ? 'claim' : 'claims' }}</span>
       <Button v-if="!admin" label="New claim" @click="newClaim" />
     </header>
@@ -83,13 +87,14 @@ const newClaim = () => router.push('/claims/new')
       <Column header="Battery"><template #body><span class="skeleton" /></template></Column>
       <Column header="Customer"><template #body><span class="skeleton" /></template></Column>
       <Column v-if="admin" header="Technician"><template #body><span class="skeleton" /></template></Column>
-      <Column header="Outcome"><template #body><span class="skeleton" /></template></Column>
-      <Column header="Status"><template #body><span class="skeleton" /></template></Column>
+      <Column v-if="queue" header="Waiting since"><template #body><span class="skeleton" /></template></Column>
+      <Column v-if="!queue" header="Outcome"><template #body><span class="skeleton" /></template></Column>
+      <Column v-if="!queue" header="Status"><template #body><span class="skeleton" /></template></Column>
     </PrimeDataTable>
     <Banner v-else-if="loadError" variant="danger" :message="loadError" :action="{ label: 'Retry' }" @action="load" />
     <EmptyState
       v-else-if="total === 0"
-      :title="searching ? 'No claims match.' : 'No claims yet.'"
+      :title="queue ? 'Nothing awaiting review.' : searching ? 'No claims match.' : 'No claims yet.'"
       :action="searching || admin ? undefined : { label: 'New claim' }"
       @action="newClaim"
     />
@@ -99,8 +104,9 @@ const newClaim = () => router.push('/claims/new')
         <Column header="Battery"><template #body="{ data }">{{ data.brand.name }} {{ data.battery_type.name }}</template></Column>
         <Column header="Customer"><template #body="{ data }">{{ data.customer.name }}</template></Column>
         <Column v-if="admin" header="Technician"><template #body="{ data }">{{ data.technician.name }}</template></Column>
-        <Column header="Outcome"><template #body="{ data }"><OutcomeBadge :outcome="data.outcome ?? null" /></template></Column>
-        <Column header="Status"><template #body="{ data }"><StatusBadge :status="statusLabel(data.status)" /></template></Column>
+        <Column v-if="queue" header="Waiting since"><template #body="{ data }">{{ since(data) }}</template></Column>
+        <Column v-if="!queue" header="Outcome"><template #body="{ data }"><OutcomeBadge :outcome="data.outcome ?? null" /></template></Column>
+        <Column v-if="!queue" header="Status"><template #body="{ data }"><StatusBadge :status="statusLabel(data.status)" /></template></Column>
         <Column v-if="!admin" header="">
           <template #body="{ data }">
             <Button

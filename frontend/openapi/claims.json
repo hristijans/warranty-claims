@@ -172,6 +172,57 @@
         "description": "Every non-deleted claim from every Technician, newest first (Admin only)."
       }
     },
+    "/api/claims/awaiting-review": {
+      "get": {
+        "operationId": "claims_api_awaiting_review",
+        "summary": "Awaiting Review",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 25,
+              "title": "Size",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Escalated claims waiting for an Admin, longest-waiting first (Admin only)."
+      }
+    },
     "/api/claims/by-customer": {
       "get": {
         "operationId": "claims_api_claims_by_customer",
@@ -1145,6 +1196,130 @@
         "description": "A plain outcome PDF for a decided claim. Built on demand, not stored; one audit row."
       }
     },
+    "/api/claims/{claim_id}/escalation": {
+      "get": {
+        "operationId": "claims_escalation_api_escalation_review",
+        "summary": "Escalation Review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscalationEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/decide": {
+      "post": {
+        "operationId": "claims_escalation_api_decide_claim",
+        "summary": "Decide Claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/proposals/{proposal_id}/confirm": {
       "post": {
         "operationId": "claims_proposal_api_confirm_proposal",
@@ -1813,6 +1988,17 @@
               }
             ],
             "title": "Outcome"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Since"
           },
           "created_at": {
             "title": "Created At",
@@ -2548,6 +2734,17 @@
               }
             ]
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "answers": {
             "items": {
               "$ref": "#/components/schemas/AnsweredOut"
@@ -2567,6 +2764,211 @@
           "claim"
         ],
         "title": "OutcomeOut",
+        "type": "object"
+      },
+      "CustomerDetail": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "contact_person": {
+            "title": "Contact Person",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contact_person",
+          "phone",
+          "email",
+          "address"
+        ],
+        "title": "CustomerDetail",
+        "type": "object"
+      },
+      "EscalationEnvelope": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "$ref": "#/components/schemas/EscalationOut"
+          }
+        },
+        "required": [
+          "ok",
+          "result"
+        ],
+        "title": "EscalationEnvelope",
+        "type": "object"
+      },
+      "EscalationOut": {
+        "properties": {
+          "claim": {
+            "$ref": "#/components/schemas/ClaimOut"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerDetail"
+          },
+          "technician": {
+            "title": "Technician",
+            "type": "string"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Since"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sentence": {
+            "title": "Sentence",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/InvolvedFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/InvolvedRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnsweredOut"
+            },
+            "title": "Answers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "claim",
+          "customer",
+          "technician",
+          "waiting_since",
+          "reason",
+          "sentence",
+          "facts",
+          "rules",
+          "answers"
+        ],
+        "title": "EscalationOut",
+        "type": "object"
+      },
+      "InvolvedFact": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "answer"
+        ],
+        "title": "InvolvedFact",
+        "type": "object"
+      },
+      "InvolvedRule": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotedClauseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "outcome",
+          "clause"
+        ],
+        "title": "InvolvedRule",
+        "type": "object"
+      },
+      "DecideIn": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "replace",
+              "repair",
+              "reject"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "DecideIn",
         "type": "object"
       },
       "ProposalEnvelope": {

@@ -19,14 +19,12 @@ export const routes = [
   { path: '/', name: 'home', component: () => import('@/views/ForbiddenView.vue'), meta: {} },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
   { path: '/forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: {} },
-  ...[
-    { path: '/review', name: 'review', title: 'Awaiting review', roles: ['admin'] },
-  ].map(({ path, name, title, roles }) => ({
-    path,
-    name,
-    component: () => import('@/views/PlaceholderView.vue'),
-    meta: { title, roles },
-  })),
+  {
+    path: '/review',
+    name: 'review',
+    component: () => import('@/views/ReviewQueueView.vue'),
+    meta: { title: 'Awaiting review', roles: ['admin'] },
+  },
   {
     path: '/all-claims',
     name: 'all-claims',

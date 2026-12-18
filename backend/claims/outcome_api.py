@@ -12,6 +12,7 @@ from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorEnvelope, validation_error
 from commands.service import error_response
 
+from . import answering
 from .answer_api import AnsweredOut, _state
 from .clause_lookup import QuotedClauseOut, clause_list
 from .common import ClaimOut
@@ -37,6 +38,7 @@ class OutcomeOut(Schema):
     outcome: Literal["replace", "repair", "reject", "awaiting_review"]
     message: str
     clause: QuotedClauseOut | None
+    reason: str | None = None  # an Admin's reason, shown on screen and kept off the PDF
     answers: list[AnsweredOut]
     claim: ClaimOut
 
@@ -106,6 +108,8 @@ def build_outcome(claim: Claim) -> OutcomeOut:
     if decision is None:
         raise validation_error("This claim has no outcome yet.")
     message = MESSAGES.get(decision.outcome)
+    if decision.decided_by == "admin":
+        return _admin_decided(claim, decision, message)
     ref = decision.evaluation.clause
     if message is None or not isinstance(ref, dict):
         raise _unresolved()
@@ -127,6 +131,26 @@ def build_outcome(claim: Claim) -> OutcomeOut:
         claim=_out(claim),
     )
     return result
+
+
+def _admin_decided(claim: Claim, decision: Decision, message: str | None) -> OutcomeOut:
+    """An Admin's Decision: the clause of the Rule behind the escalation, if it has one."""
+    from .escalation_api import rule_clauses
+
+    if message is None:
+        raise _unresolved()
+    rule_ids = set(decision.evaluation.detail.get("rule_ids", []))
+    rules = [r for r in answering.rule_set_of(claim).rules if r.id in rule_ids]
+    quoted = rule_clauses(claim, rules)
+    clause = next((quoted[r.id] for r in rules if quoted[r.id] is not None), None)
+    return OutcomeOut(
+        outcome=decision.outcome,
+        message=message,
+        clause=clause,
+        reason=decision.reason or None,
+        answers=_state(decision.evaluation.inspection).answered,
+        claim=_out(claim),
+    )
 
 
 @router.get("/claims/{claim_id}/outcome.pdf", response={200: None, 422: ErrorEnvelope}, auth=_staff)

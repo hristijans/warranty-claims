@@ -3,6 +3,7 @@ import createClient, { type Middleware } from 'openapi-fetch'
 import type { paths as catalogPaths } from './generated/catalog'
 import type { paths as claimsPaths } from './generated/claims'
 import type { paths as customersPaths } from './generated/customers'
+import type { paths as notificationsPaths } from './generated/notifications'
 import type { paths as policiesPaths } from './generated/policies'
 import type { paths } from './generated/schema'
 
@@ -52,3 +53,4 @@ export const catalogClient = build<catalogPaths>()
 export const policiesClient = build<policiesPaths>()
 export const customersClient = build<customersPaths>()
 export const claimsClient = build<claimsPaths>()
+export const notificationsClient = build<notificationsPaths>()

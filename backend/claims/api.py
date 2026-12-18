@@ -221,7 +221,15 @@ class ListQuery(Schema):
     size: int = PAGE_SIZE
 
 
-def _page(qs: Any, term: str, page: int, size: int, *, technician_name: bool) -> dict[str, Any]:
+def _page(
+    qs: Any,
+    term: str,
+    page: int,
+    size: int,
+    *,
+    technician_name: bool,
+    order: tuple[str, ...] = ("-created_at", "-id"),
+) -> dict[str, Any]:
     """Search, order and page a claim queryset. The search text is never logged or audited."""
     term = term.replace("\x00", "").strip()
     if term:
@@ -239,7 +247,7 @@ def _page(qs: Any, term: str, page: int, size: int, *, technician_name: bool) ->
     size = min(max(size, 1), PAGE_SIZE)
     pages = max(1, -(-total // size))
     page = min(max(page, 1), pages)
-    rows = qs.order_by("-created_at", "-id")[(page - 1) * size : page * size]
+    rows = qs.order_by(*order)[(page - 1) * size : page * size]
     return {
         "ok": True,
         "result": {
@@ -263,6 +271,20 @@ def list_all_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str,
     """Every non-deleted claim from every Technician, newest first (Admin only)."""
     return _page(
         listed(Claim.objects.all()), params.q, params.page, params.size, technician_name=True
+    )
+
+
+@router.get("/claims/awaiting-review", response={200: ClaimPageEnvelope}, auth=_admin)
+def awaiting_review(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
+    """Escalated claims waiting for an Admin, longest-waiting first (Admin only)."""
+    qs = listed(Claim.objects.filter(status="awaiting_admin_decision"))
+    return _page(
+        qs,
+        params.q,
+        params.page,
+        params.size,
+        technician_name=True,
+        order=("escalated_at", "id"),
     )
 
 
@@ -412,6 +434,10 @@ api.add_router("", submit_router)
 from .outcome_api import router as outcome_router  # noqa: E402
 
 api.add_router("", outcome_router)
+
+from .escalation_api import router as escalation_router  # noqa: E402
+
+api.add_router("", escalation_router)
 
 from .proposal_api import router as proposal_router  # noqa: E402
 

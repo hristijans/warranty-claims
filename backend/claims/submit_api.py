@@ -6,6 +6,8 @@ from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from ninja import Header, Router, Schema
+from notifications.models import CLAIM_ESCALATED
+from notifications.service import active_admins, notify
 
 from accounts.models import ROLE_TECHNICIAN
 from accounts.permissions import require_role
@@ -102,7 +104,14 @@ def submit_inspection(
                 ) from None
         else:
             claim.status = ClaimStatus.AWAITING_ADMIN_DECISION
-        claim.save(update_fields=["status"])
+            claim.escalated_at = timezone.now()
+            notify(
+                active_admins(),
+                CLAIM_ESCALATED,
+                str(claim.pk),
+                f"Claim {claim.claim_id} awaiting review",
+            )
+        claim.save(update_fields=["status", "escalated_at"])
         others = [i for i in live if i.pk != inspection.pk]
         now = timezone.now()
         for live_inspection in live:

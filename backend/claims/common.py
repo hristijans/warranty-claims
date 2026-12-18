@@ -89,6 +89,7 @@ class ClaimRow(Schema):
     customer: NamedRef
     technician: NamedRef
     outcome: Literal["replace", "repair", "reject", "awaiting_review"] | None = None
+    waiting_since: str | None = None  # when it began awaiting an Admin
     created_at: str
 
 
@@ -129,5 +130,6 @@ def row(c: Claim) -> ClaimRow:
         customer=NamedRef(id=str(c.customer_id), name=c.customer.name),
         technician=NamedRef(id=str(c.owner_id), name=c.owner.username),
         outcome=outcome,  # type: ignore[arg-type]
+        waiting_since=c.escalated_at.isoformat() if c.escalated_at else None,
         created_at=c.created_at.isoformat(),
     )

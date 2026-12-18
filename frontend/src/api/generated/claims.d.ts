@@ -45,6 +45,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/awaiting-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Awaiting Review
+         * @description Escalated claims waiting for an Admin, longest-waiting first (Admin only).
+         */
+        get: operations["claims_api_awaiting_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claims/by-customer": {
         parameters: {
             query?: never;
@@ -335,6 +355,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/escalation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Escalation Review */
+        get: operations["claims_escalation_api_escalation_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/claims/{claim_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Claim */
+        post: operations["claims_escalation_api_decide_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/confirm": {
         parameters: {
             query?: never;
@@ -570,6 +624,8 @@ export interface components {
             technician: components["schemas"]["NamedRef"];
             /** Outcome */
             outcome?: ("replace" | "repair" | "reject" | "awaiting_review") | null;
+            /** Waiting Since */
+            waiting_since?: string | null;
             /** Created At */
             created_at: string;
         };
@@ -840,9 +896,84 @@ export interface components {
             /** Message */
             message: string;
             clause: components["schemas"]["QuotedClauseOut"] | null;
+            /** Reason */
+            reason?: string | null;
             /** Answers */
             answers: components["schemas"]["AnsweredOut"][];
             claim: components["schemas"]["ClaimOut"];
+        };
+        /** CustomerDetail */
+        CustomerDetail: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Contact Person */
+            contact_person: string;
+            /** Phone */
+            phone: string;
+            /** Email */
+            email: string;
+            /** Address */
+            address: string;
+        };
+        /** EscalationEnvelope */
+        EscalationEnvelope: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            result: components["schemas"]["EscalationOut"];
+        };
+        /** EscalationOut */
+        EscalationOut: {
+            claim: components["schemas"]["ClaimOut"];
+            customer: components["schemas"]["CustomerDetail"];
+            /** Technician */
+            technician: string;
+            /** Waiting Since */
+            waiting_since: string | null;
+            /** Reason */
+            reason: string;
+            /** Sentence */
+            sentence: string;
+            /** Facts */
+            facts: components["schemas"]["InvolvedFact"][];
+            /** Rules */
+            rules: components["schemas"]["InvolvedRule"][];
+            /** Answers */
+            answers: components["schemas"]["AnsweredOut"][];
+        };
+        /** InvolvedFact */
+        InvolvedFact: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Answer */
+            answer: string | null;
+        };
+        /** InvolvedRule */
+        InvolvedRule: {
+            /** Id */
+            id: string;
+            /** Outcome */
+            outcome: string;
+            clause: components["schemas"]["QuotedClauseOut"] | null;
+        };
+        /** DecideIn */
+        DecideIn: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "replace" | "repair" | "reject";
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** ProposalEnvelope */
         ProposalEnvelope: {
@@ -978,6 +1109,30 @@ export interface operations {
         };
     };
     claims_api_list_all_claims: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimPageEnvelope"];
+                };
+            };
+        };
+    };
+    claims_api_awaiting_review: {
         parameters: {
             query?: {
                 q?: string;
@@ -1640,6 +1795,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_escalation_api_escalation_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_escalation_api_decide_claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
             /** @description Unprocessable Content */
             422: {

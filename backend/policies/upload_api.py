@@ -9,6 +9,8 @@ from django.db import transaction
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.utils import timezone
 from ninja import File, Form, Header, Router, Schema, UploadedFile
+from notifications.models import POLICY_READY
+from notifications.service import notify
 from pydantic import Field
 
 from accounts.models import ROLE_ADMIN
@@ -398,6 +400,12 @@ def report_extraction(
         version.battery_types.set(types)
         upload.status = UploadStatus.READY_FOR_REVIEW
         upload.save(update_fields=["status"])
+        notify(
+            [upload.uploaded_by],
+            POLICY_READY,
+            str(version.pk),
+            "Ingestion completed, ready for review",
+        )
         ctx.audit(
             target_type="policy_upload",
             target_id=str(upload.pk),

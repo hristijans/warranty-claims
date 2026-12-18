@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
+import NotificationBell from './NotificationBell.vue'
 import { navFor } from './nav'
 
 const auth = useAuthStore()
@@ -25,6 +26,7 @@ async function signOut() {
   <div class="shell">
     <nav class="shell-nav" aria-label="Main">
       <div class="shell-brand">Warranty Claims</div>
+      <NotificationBell />
       <template v-for="(section, i) in sections" :key="i">
         <div v-if="section.label" class="nav-label">{{ section.label }}</div>
         <ul class="nav-list">

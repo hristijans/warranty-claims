@@ -198,7 +198,7 @@ describe('sign out', () => {
       'POST /api/auth/logout': () => new Response(null, { status: 204 }),
     })
     const { wrapper, router } = await mountApp('/claims/new')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.nav-signout').trigger('click')
     await flushPromises()
     const logout = calls.find((c) => c.method === 'POST')!
     expect(logout.headers.get('X-CSRFToken')).toBe('tok123')
@@ -218,7 +218,7 @@ describe('sign out', () => {
       },
     })
     const { wrapper, router } = await mountApp('/claims/new')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.nav-signout').trigger('click')
     await flushPromises()
     expect(useAuthStore().user).toBeNull()
     expect(router.currentRoute.value.name).toBe('login')
