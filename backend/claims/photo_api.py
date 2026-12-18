@@ -9,7 +9,7 @@ from django.utils import timezone
 from ninja import File, Header, Router, Schema, UploadedFile
 
 from accounts.errors import ForbiddenPrincipal
-from accounts.models import ROLE_TECHNICIAN, User
+from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN, User
 from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope, validation_error
 from commands.service import CommandContext, register_command, run_command
@@ -25,6 +25,7 @@ PHOTO_SET = register_command("claim.photo_set")
 PHOTO_REMOVE = register_command("claim.photo_remove")
 
 _technician = require_role(ROLE_TECHNICIAN)
+_staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
 # Statuses in which the owner may still change the photo (later epics add the rest).
 _OPEN = {"opened", "gathering_evidence"}
 _STATUS_LABEL = {
@@ -196,7 +197,8 @@ def remove_photo(
     return run_command(request, PHOTO_REMOVE, {"claim_id": claim_id}, idempotency_key, handle)
 
 
-def _owned_photo(photo_id: int, user: User) -> ClaimPhoto:
+def _readable_photo(photo_id: int, user: User) -> ClaimPhoto:
+    """A Technician's own photo, or any live photo for an Admin (read only)."""
     photo: ClaimPhoto | None = (
         ClaimPhoto.objects.filter(pk=photo_id, detached_at__isnull=True)
         .exclude(claim__deleted_at__isnull=False)
@@ -205,29 +207,29 @@ def _owned_photo(photo_id: int, user: User) -> ClaimPhoto:
     )
     if photo is None:
         raise Http404
-    if photo.owner_id != user.pk:
+    if user.role != ROLE_ADMIN and photo.owner_id != user.pk:
         raise ForbiddenPrincipal
     return photo
 
 
-@router.get("/claim-photos/{photo_id}/url", response={200: PhotoUrlEnvelope}, auth=_technician)
+@router.get("/claim-photos/{photo_id}/url", response={200: PhotoUrlEnvelope}, auth=_staff)
 def photo_url(request: HttpRequest, photo_id: str) -> dict[str, Any]:
     pk_ = pk(photo_id)
     if pk_ is None:
         raise Http404
-    photo = _owned_photo(pk_, request.auth)
+    photo = _readable_photo(pk_, request.auth)
     return {
         "ok": True,
         "result": {"url": f"/api/claim-photos/file/{photos.signed_token(photo.pk)}"},
     }
 
 
-@router.get("/claim-photos/file/{token}", auth=_technician)
+@router.get("/claim-photos/file/{token}", auth=_staff)
 def photo_file(request: HttpRequest, token: str) -> FileResponse:
     pk_ = photos.photo_id_from_token(token)
     if pk_ is None:
         raise Http404
-    photo = _owned_photo(pk_, request.auth)
+    photo = _readable_photo(pk_, request.auth)
     try:
         handle = photo.file.open("rb")
     except FileNotFoundError:

@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from django.db.models import OuterRef, QuerySet, Subquery
 from ninja import Schema
 
 from .models import Claim, ClaimPhoto, Decision
@@ -86,6 +87,8 @@ class ClaimRow(Schema):
     battery_type: NamedRef
     serial_number: str
     customer: NamedRef
+    technician: NamedRef
+    outcome: Literal["replace", "repair", "reject", "awaiting_review"] | None = None
     created_at: str
 
 
@@ -101,7 +104,21 @@ class ClaimPageEnvelope(Schema):
     result: ClaimPage
 
 
+def listed(qs: QuerySet[Claim]) -> QuerySet[Claim]:
+    """What a list row needs in a fixed number of queries (names and the Decision outcome)."""
+    return qs.select_related("brand", "battery_type", "customer", "owner").annotate(
+        decision_outcome=Subquery(
+            Decision.objects.filter(claim=OuterRef("pk")).values("outcome")[:1]
+        )
+    )
+
+
 def row(c: Claim) -> ClaimRow:
+    outcome = (
+        "awaiting_review"
+        if c.status == "awaiting_admin_decision"
+        else getattr(c, "decision_outcome", None)
+    )
     return ClaimRow(
         id=str(c.pk),
         claim_id=c.claim_id,
@@ -110,5 +127,7 @@ def row(c: Claim) -> ClaimRow:
         battery_type=NamedRef(id=str(c.battery_type_id), name=c.battery_type.name),
         serial_number=c.serial_number,
         customer=NamedRef(id=str(c.customer_id), name=c.customer.name),
+        technician=NamedRef(id=str(c.owner_id), name=c.owner.username),
+        outcome=outcome,  # type: ignore[arg-type]
         created_at=c.created_at.isoformat(),
     )

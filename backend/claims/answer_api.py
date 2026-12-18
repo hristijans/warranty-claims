@@ -7,7 +7,7 @@ from django.utils import timezone
 from ninja import Header, Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
-from accounts.models import ROLE_TECHNICIAN
+from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN
 from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope
 from commands.service import CommandContext, register_command, run_command
@@ -23,6 +23,7 @@ router = Router()
 ANSWER_SUBMIT = register_command("answer.submit")
 ANSWER_EDIT = register_command("answer.edit")
 _technician = require_role(ROLE_TECHNICIAN)
+_staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
 
 
 class AnswerIn(Schema):
@@ -137,7 +138,7 @@ def _state(inspection: Inspection) -> StateOut:
     )
 
 
-@router.get("/inspections/{inspection_id}/state", response={200: StateEnvelope}, auth=_technician)
+@router.get("/inspections/{inspection_id}/state", response={200: StateEnvelope}, auth=_staff)
 def inspection_state(request: HttpRequest, inspection_id: str) -> dict[str, Any]:
     pk = _pk(inspection_id)
     inspection = (
@@ -149,6 +150,10 @@ def inspection_state(request: HttpRequest, inspection_id: str) -> dict[str, Any]
     )
     if inspection is None:
         raise Http404
+    if request.auth.role == ROLE_ADMIN:
+        state = _state(inspection)
+        state.editable = False  # read-only: an Admin never edits a Technician's answers
+        return {"ok": True, "result": state}
     if inspection.claim.owner_id != request.auth.pk:
         raise ForbiddenPrincipal
     return {"ok": True, "result": _state(inspection)}

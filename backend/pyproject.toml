@@ -11,6 +11,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "celery[redis]>=5.6,<6",
     "pillow>=11",
+    "weasyprint>=70.0",
 ]
 
 [tool.uv.sources]

@@ -21,13 +21,18 @@ export const routes = [
   { path: '/forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: {} },
   ...[
     { path: '/review', name: 'review', title: 'Awaiting review', roles: ['admin'] },
-    { path: '/all-claims', name: 'all-claims', title: 'All claims', roles: ['admin'] },
   ].map(({ path, name, title, roles }) => ({
     path,
     name,
     component: () => import('@/views/PlaceholderView.vue'),
     meta: { title, roles },
   })),
+  {
+    path: '/all-claims',
+    name: 'all-claims',
+    component: () => import('@/views/AllClaimsView.vue'),
+    meta: { title: 'All claims', roles: ['admin'] },
+  },
   {
     path: '/claims',
     name: 'my-claims',
@@ -44,13 +49,13 @@ export const routes = [
     path: '/claims/:id',
     name: 'claim',
     component: () => import('@/views/ClaimView.vue'),
-    meta: { title: 'Claim', roles: ['technician'] },
+    meta: { title: 'Claim', roles: ['technician', 'admin'] },
   },
   {
     path: '/claims/:id/outcome',
     name: 'claim-outcome',
     component: () => import('@/views/OutcomeView.vue'),
-    meta: { title: 'Outcome', roles: ['technician'] },
+    meta: { title: 'Outcome', roles: ['technician', 'admin'] },
   },
   {
     path: '/claims/:id/policy',

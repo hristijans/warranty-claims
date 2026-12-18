@@ -100,6 +100,12 @@ export type ClaimPage = components['schemas']['ClaimPage']
 export const listClaims = (q: string, page: number): Promise<Envelope<ClaimPage>> =>
   settle<ClaimPage>(claimsClient.GET('/api/claims', { params: { query: { q, page } } }))
 
+/** The plain outcome PDF of a decided claim; a download link, the browser sends the session cookie. */
+export const outcomePdfUrl = (claimId: string) => `/api/claims/${claimId}/outcome.pdf`
+
+export const listAllClaims = (q: string, page: number): Promise<Envelope<ClaimPage>> =>
+  settle<ClaimPage>(claimsClient.GET('/api/claims/all', { params: { query: { q, page } } }))
+
 export const deleteClaim = (id: string, key: string) =>
   settle<Claim>(
     claimsClient.DELETE('/api/claims/{claim_id}', {

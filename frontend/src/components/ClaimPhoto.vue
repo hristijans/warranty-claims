@@ -9,11 +9,11 @@ import Banner from './Banner.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PhotoUpload from './PhotoUpload.vue'
 
-const props = defineProps<{ claim: Claim }>()
+const props = defineProps<{ claim: Claim; readonly?: boolean }>()
 const emit = defineEmits<{ updated: [claim: Claim] }>()
 
 const EDITABLE = ['opened', 'gathering_evidence']
-const editable = computed(() => EDITABLE.includes(props.claim.status))
+const editable = computed(() => !props.readonly && EDITABLE.includes(props.claim.status))
 const photo = computed(() => props.claim.photo ?? null)
 
 const src = ref<string>()

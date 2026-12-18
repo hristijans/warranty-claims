@@ -6,7 +6,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from ninja import Header, Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
-from accounts.models import ROLE_TECHNICIAN
+from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN
 from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorCode, ErrorEnvelope, validation_error
 from commands.rulesets import StoredRuleSetUnusable, load_rule_set
@@ -19,6 +19,7 @@ from .models import Claim, ClaimStatus, Inspection
 router = Router()
 INSPECTION_START = register_command("inspection.start")
 _technician = require_role(ROLE_TECHNICIAN)
+_staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
 _STARTABLE = {ClaimStatus.OPENED, ClaimStatus.GATHERING_EVIDENCE}
 
 
@@ -70,13 +71,14 @@ def _owned(request: HttpRequest, claim: Claim | None) -> Claim:
     return claim
 
 
-@router.get(
-    "/claims/{claim_id}/inspections", response={200: InspectionListEnvelope}, auth=_technician
-)
+@router.get("/claims/{claim_id}/inspections", response={200: InspectionListEnvelope}, auth=_staff)
 def list_inspections(request: HttpRequest, claim_id: str) -> dict[str, Any]:
     pk = _pk(claim_id)
     claim = Claim.objects.filter(pk=pk).first() if pk else None
-    claim = _owned(request, claim)
+    if request.auth.role != ROLE_ADMIN:  # an Admin may read any claim's attempts
+        claim = _owned(request, claim)
+    elif claim is None:
+        raise Http404
     rows = Inspection.objects.filter(claim=claim, deleted_at__isnull=True).order_by("number")
     return {"ok": True, "result": {"items": [_out(i) for i in rows]}}
 

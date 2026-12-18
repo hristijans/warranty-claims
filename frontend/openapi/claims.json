@@ -118,7 +118,58 @@
             }
           }
         },
-        "description": "The caller's own claims, newest first. The search text is never logged or audited."
+        "description": "The caller's own claims, newest first."
+      }
+    },
+    "/api/claims/all": {
+      "get": {
+        "operationId": "claims_api_list_all_claims",
+        "summary": "List All Claims",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 25,
+              "title": "Size",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every non-deleted claim from every Technician, newest first (Admin only)."
       }
     },
     "/api/claims/by-customer": {
@@ -1061,6 +1112,39 @@
         }
       }
     },
+    "/api/claims/{claim_id}/outcome.pdf": {
+      "get": {
+        "operationId": "claims_outcome_api_claim_outcome_pdf",
+        "summary": "Claim Outcome Pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "A plain outcome PDF for a decided claim. Built on demand, not stored; one audit row."
+      }
+    },
     "/api/proposals/{proposal_id}/confirm": {
       "post": {
         "operationId": "claims_proposal_api_confirm_proposal",
@@ -1710,6 +1794,26 @@
           "customer": {
             "$ref": "#/components/schemas/NamedRef"
           },
+          "technician": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "replace",
+                  "repair",
+                  "reject",
+                  "awaiting_review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1723,6 +1827,7 @@
           "battery_type",
           "serial_number",
           "customer",
+          "technician",
           "created_at"
         ],
         "title": "ClaimRow",

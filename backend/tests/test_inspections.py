@@ -72,7 +72,8 @@ def test_other_technician_and_admin_cannot_start_or_list(ctx: Ctx, customer: Cus
     claim = _claim(ctx, customer, owner)
     for client in (_tech("t2"), ctx.client):
         assert _start(client, claim).status_code == 403
-        assert client.get(f"/api/claims/{claim}/inspections").status_code == 403
+    assert _tech("t3").get(f"/api/claims/{claim}/inspections").status_code == 403
+    assert ctx.client.get(f"/api/claims/{claim}/inspections").status_code == 200  # Admin reads
     assert _start(Client(), claim).status_code == 401
     assert Inspection.objects.count() == 0
     assert owner.get("/api/claims/999999/inspections").status_code == 404

@@ -185,7 +185,7 @@ def test_download_is_time_limited_and_owner_only(
     stranger = _tech("t2")
     assert stranger.get(url).status_code == 403
     assert stranger.get(f"/api/claim-photos/{photo}/url").status_code == 403
-    assert ctx.client.get(url).status_code == 403
+    assert ctx.client.get(url).status_code == 200  # an Admin may read it (Story 7.3)
     assert tech.get("/api/claim-photos/file/garbage").status_code == 404
     claim = tech.get(f"/api/claims/{claim_id}").content.decode()
     assert "claim-photos/" not in claim

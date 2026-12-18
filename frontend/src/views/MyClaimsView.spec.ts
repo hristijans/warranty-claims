@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { json, mountApp, stubApi, type Handler } from '@/test-utils'
 
-const row = (n: number, status = 'opened') => ({
+const row = (n: number, status = 'opened', outcome: string | null = null) => ({
   id: String(n), claim_id: `CL-00000${n}`, status, brand: { id: '1', name: 'Yuasa' }, battery_type: { id: '2', name: 'N40' },
-  serial_number: `SN-${n}`, customer: { id: '5', name: 'Ada Lovelace' }, created_at: '',
+  serial_number: `SN-${n}`, customer: { id: '5', name: 'Ada Lovelace' }, technician: { id: '3', name: 'tess' }, outcome, created_at: '',
 })
 const page = (items: unknown[], total = items.length) => () => json(200, { ok: true, result: { items, total, page: 1, page_size: 25 } })
 const mounted: VueWrapper[] = []
@@ -27,11 +27,11 @@ afterEach(() => {
 })
 
 describe('MyClaimsView', () => {
-  it('lists claims with mono id, battery, customer, status badge and no Outcome column', async () => {
+  it('lists claims with mono id, battery, customer, status badge and an Outcome badge beside it', async () => {
     const { wrapper } = await open({ 'GET /api/claims': page([row(2), row(1)]) })
     expect(wrapper.get('h1').text()).toBe('My claims')
     const headers = wrapper.findAll('th').map((h) => h.text())
-    expect(headers).toEqual(['Claim ID', 'Battery', 'Customer', 'Status', ''])
+    expect(headers).toEqual(['Claim ID', 'Battery', 'Customer', 'Outcome', 'Status', ''])
     const first = wrapper.findAll('tbody tr')[0]!
     expect(first.text()).toContain('CL-000002')
     expect(first.text()).toContain('Yuasa N40')
@@ -107,5 +107,29 @@ describe('MyClaimsView', () => {
     expect(wrapper.find('button[aria-label="Delete CL-000001"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Delete CL-000002"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Delete CL-000003"]').exists()).toBe(false)
+  })
+
+  it('shows the outcome badge beside the status badge, or a muted en dash', async () => {
+    const { wrapper } = await open({
+      'GET /api/claims': page([row(1, 'decided', 'replace'), row(2, 'awaiting_admin_decision', 'awaiting_review'), row(3)]),
+    })
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]!.get('.outcome-badge').text()).toBe('Replace')
+    expect(rows[0]!.get('.status-badge').text()).toBe('Completed')
+    expect(rows[1]!.get('.outcome-badge').text()).toBe('Awaiting review')
+    expect(rows[1]!.get('.status-badge').text()).toBe('In progress')
+    expect(rows[2]!.get('.outcome-badge').text()).toBe('–')
+  })
+
+  it('opens a decided or awaiting claim on the outcome screen and an open one on the claim page', async () => {
+    const { wrapper, router } = await open({
+      'GET /api/claims': page([row(1, 'decided', 'reject'), row(2, 'gathering_evidence')]),
+    })
+    await wrapper.findAll('tbody tr')[0]!.get('td').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/claims/1/outcome'))
+    await router.push('/claims')
+    await flushPromises()
+    await wrapper.findAll('tbody tr')[1]!.get('td').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/claims/2'))
   })
 })

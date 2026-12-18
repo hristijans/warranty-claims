@@ -236,7 +236,8 @@ def test_other_technician_admin_and_anonymous_are_refused(ctx: Ctx, customer: Cu
     tech, ins = _setup(ctx, customer)
     for client in (_tech("t2"), ctx.client):
         assert _answer(client, ins, "q1", True, 0).status_code == 403
-        assert client.get(f"/api/inspections/{ins}/state").status_code == 403
+    assert _tech("t3").get(f"/api/inspections/{ins}/state").status_code == 403
+    assert ctx.client.get(f"/api/inspections/{ins}/state").status_code == 200  # Admin reads (7.3)
     assert _answer(Client(), ins, "q1", True, 0).status_code == 401
     assert Answer.objects.count() == 0
     assert tech.get("/api/inspections/999999/state").status_code == 404

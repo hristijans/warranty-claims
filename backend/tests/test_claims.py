@@ -73,7 +73,7 @@ def test_anonymous_and_admin_cannot_admit_or_read(ctx: Ctx, customer: Customer) 
     assert _admit(ctx.client, body).status_code == 403
     assert Claim.objects.count() == 0
     mine = _admit(_tech("t1"), body).json()["result"]["id"]
-    assert ctx.client.get(f"/api/claims/{mine}").status_code == 403
+    assert ctx.client.get(f"/api/claims/{mine}").status_code == 200  # Admin reads (Story 7.3)
 
 
 def test_admit_pins_the_active_version_and_records_today(ctx: Ctx, customer: Customer) -> None:

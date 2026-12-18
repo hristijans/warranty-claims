@@ -22,9 +22,9 @@ afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
   vi.unstubAllGlobals()
 })
-async function open(outcome: () => Response) {
+async function open(outcome: () => Response, role = 'technician') {
   stubApi({
-    'GET /api/auth/me': () => json(200, { username: 't', role: 'technician' }),
+    'GET /api/auth/me': () => json(200, { username: 't', role }),
     'GET /api/claims/9/outcome': outcome,
     'GET /api/claims': () => json(200, { ok: true, result: { items: [], total: 0, page: 1, page_size: 25 } }),
   })
@@ -96,5 +96,30 @@ describe('OutcomeView', () => {
     await w.findAll('button').find((b) => b.text() === 'Continue')!.trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/claims'))
+  })
+
+  it('offers a Download PDF link next to Continue for a decided claim only', async () => {
+    const decided = { outcome: 'reject', message: MESSAGES.reject, clause: CLAUSE, answers: ANSWERS, claim: { ...CLAIM, outcome: 'reject' } }
+    const { wrapper: w } = await open(() => json(200, { ok: true, result: decided }))
+    const link = w.get('a[download]')
+    expect(link.text()).toBe('Download PDF')
+    expect(link.attributes('href')).toBe('/api/claims/9/outcome.pdf')
+    expect(w.findAll('button').some((b) => b.text() === 'Continue')).toBe(true)
+  })
+
+  it('has no Download PDF for an awaiting-review claim', async () => {
+    const waiting = { outcome: 'awaiting_review', message: 'Your claim needs a review.', clause: null, answers: [], claim: { ...CLAIM, status: 'awaiting_admin_decision', outcome: 'awaiting_review' } }
+    const { wrapper: w } = await open(() => json(200, { ok: true, result: waiting }))
+    expect(w.find('a[download]').exists()).toBe(false)
+  })
+
+  it('shows an Admin the PDF and Back to All claims, with no Continue', async () => {
+    const decided = { outcome: 'repair', message: MESSAGES.repair, clause: CLAUSE, answers: ANSWERS, claim: { ...CLAIM, outcome: 'repair' } }
+    const { wrapper: w, router } = await open(() => json(200, { ok: true, result: decided }), 'admin')
+    expect(w.find('a[download]').exists()).toBe(true)
+    const labels = w.findAll('button').map((b) => b.text())
+    expect(labels).not.toContain('Continue')
+    await w.findAll('button').find((b) => b.text() === 'Back to All claims')!.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/all-claims'))
   })
 })

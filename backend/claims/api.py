@@ -22,7 +22,7 @@ from commands.service import CommandContext, register_command, run_command
 from customers.models import Customer
 from policies.models import PolicyCoverage
 
-from .common import ClaimEnvelope, ClaimOut, ClaimPageEnvelope
+from .common import ClaimEnvelope, ClaimOut, ClaimPageEnvelope, listed
 from .common import out as _out
 from .common import pk as _pk
 from .common import row as _row
@@ -46,6 +46,7 @@ _STATUS_LABEL = {
 MAX_SERIAL = 100
 _technician = require_role(ROLE_TECHNICIAN)
 _staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
+_admin = require_role(ROLE_ADMIN)
 
 
 class AdmitIn(Schema):
@@ -220,25 +221,24 @@ class ListQuery(Schema):
     size: int = PAGE_SIZE
 
 
-@router.get("/claims", response={200: ClaimPageEnvelope}, auth=_technician)
-def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
-    """The caller's own claims, newest first. The search text is never logged or audited."""
-    qs = Claim.objects.select_related("brand", "battery_type", "customer").filter(
-        owner=request.auth
-    )
-    term = params.q.replace("\x00", "").strip()
+def _page(qs: Any, term: str, page: int, size: int, *, technician_name: bool) -> dict[str, Any]:
+    """Search, order and page a claim queryset. The search text is never logged or audited."""
+    term = term.replace("\x00", "").strip()
     if term:
-        qs = qs.filter(
+        match = (
             Q(claim_id__icontains=term)
             | Q(serial_number__icontains=term)
             | Q(customer__name__icontains=term)
             | Q(brand__name__icontains=term)
             | Q(battery_type__name__icontains=term)
         )
+        if technician_name:
+            match |= Q(owner__username__icontains=term)
+        qs = qs.filter(match)
     total = qs.count()
-    size = min(max(params.size, 1), PAGE_SIZE)
+    size = min(max(size, 1), PAGE_SIZE)
     pages = max(1, -(-total // size))
-    page = min(max(params.page, 1), pages)
+    page = min(max(page, 1), pages)
     rows = qs.order_by("-created_at", "-id")[(page - 1) * size : page * size]
     return {
         "ok": True,
@@ -251,6 +251,21 @@ def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any
     }
 
 
+@router.get("/claims", response={200: ClaimPageEnvelope}, auth=_technician)
+def list_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
+    """The caller's own claims, newest first."""
+    qs = listed(Claim.objects.filter(owner=request.auth))
+    return _page(qs, params.q, params.page, params.size, technician_name=False)
+
+
+@router.get("/claims/all", response={200: ClaimPageEnvelope}, auth=_admin)
+def list_all_claims(request: HttpRequest, params: Query[ListQuery]) -> dict[str, Any]:
+    """Every non-deleted claim from every Technician, newest first (Admin only)."""
+    return _page(
+        listed(Claim.objects.all()), params.q, params.page, params.size, technician_name=True
+    )
+
+
 class ByCustomerQuery(Schema):
     customer_id: str
     page: int = 1
@@ -260,9 +275,7 @@ class ByCustomerQuery(Schema):
 def claims_by_customer(request: HttpRequest, params: Query[ByCustomerQuery]) -> dict[str, Any]:
     """A customer's non-deleted claims: a Technician sees their own, an Admin sees all."""
     customer_pk = _pk(params.customer_id)
-    qs = Claim.objects.select_related("brand", "battery_type", "customer").filter(
-        customer_id=customer_pk or 0
-    )
+    qs = listed(Claim.objects.filter(customer_id=customer_pk or 0))
     user: User = request.auth
     if user.role != ROLE_ADMIN:
         qs = qs.filter(owner=user)
@@ -309,7 +322,7 @@ def policy_check(request: HttpRequest, params: Query[PairQuery]) -> dict[str, An
     return {"ok": True, "result": {"covered": covered}}
 
 
-@router.get("/claims/{claim_id}", response={200: ClaimEnvelope}, auth=_technician)
+@router.get("/claims/{claim_id}", response={200: ClaimEnvelope}, auth=_staff)
 def get_claim(request: HttpRequest, claim_id: str) -> dict[str, Any]:
     pk = _pk(claim_id)
     claim = (
@@ -321,8 +334,8 @@ def get_claim(request: HttpRequest, claim_id: str) -> dict[str, Any]:
     )
     if claim is None:
         raise Http404
-    if claim.owner_id != request.auth.pk:
-        raise ForbiddenPrincipal
+    if request.auth.role != ROLE_ADMIN and claim.owner_id != request.auth.pk:
+        raise ForbiddenPrincipal  # an Admin may read any claim, never change it
     return {"ok": True, "result": _out(claim)}
 
 

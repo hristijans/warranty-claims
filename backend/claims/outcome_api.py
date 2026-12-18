@@ -1,12 +1,13 @@
 """The outcome message a technician tells the customer after submit. A read: it writes nothing."""
 
+import uuid
 from typing import Any, Literal
 
 from django.http import Http404, HttpRequest, HttpResponse
 from ninja import Router, Schema
 
 from accounts.errors import ForbiddenPrincipal
-from accounts.models import ROLE_TECHNICIAN
+from accounts.models import ROLE_ADMIN, ROLE_TECHNICIAN
 from accounts.permissions import require_role
 from commands.errors import CommandError, ErrorEnvelope, validation_error
 from commands.service import error_response
@@ -19,7 +20,7 @@ from .common import pk as _pk
 from .models import Claim, ClaimStatus, Decision
 
 router = Router()
-_technician = require_role(ROLE_TECHNICIAN)
+_staff = require_role(ROLE_TECHNICIAN, ROLE_ADMIN)
 
 # Fixed wording chosen by code from the Outcome. Never model, customer or free text.
 MESSAGES = {
@@ -52,7 +53,7 @@ def _unresolved() -> CommandError:
 @router.get(
     "/claims/{claim_id}/outcome",
     response={200: OutcomeEnvelope, 422: ErrorEnvelope},
-    auth=_technician,
+    auth=_staff,
 )
 def claim_outcome(request: HttpRequest, claim_id: str) -> HttpResponse | dict[str, Any]:
     try:
@@ -61,7 +62,8 @@ def claim_outcome(request: HttpRequest, claim_id: str) -> HttpResponse | dict[st
         return error_response(error)
 
 
-def _outcome(request: HttpRequest, claim_id: str) -> dict[str, Any]:
+def read_claim(request: HttpRequest, claim_id: str) -> Claim:
+    """A live claim the caller may read: a Technician's own, or any for an Admin."""
     pk = _pk(claim_id)
     claim = (
         Claim.objects.select_related("brand", "battery_type", "customer", "policy_version__upload")
@@ -72,8 +74,19 @@ def _outcome(request: HttpRequest, claim_id: str) -> dict[str, Any]:
     )
     if claim is None:
         raise Http404
-    if claim.owner_id != request.auth.pk:
+    if request.auth.role != ROLE_ADMIN and claim.owner_id != request.auth.pk:
         raise ForbiddenPrincipal
+    found: Claim = claim
+    return found
+
+
+def _outcome(request: HttpRequest, claim_id: str) -> dict[str, Any]:
+    claim = read_claim(request, claim_id)
+    return {"ok": True, "result": build_outcome(claim)}
+
+
+def build_outcome(claim: Claim) -> OutcomeOut:
+    """What the outcome screen and the PDF both show. Wording is chosen by code."""
     if claim.status == ClaimStatus.AWAITING_ADMIN_DECISION:
         result = OutcomeOut(
             outcome="awaiting_review",
@@ -82,7 +95,7 @@ def _outcome(request: HttpRequest, claim_id: str) -> dict[str, Any]:
             answers=[],
             claim=_out(claim),
         )
-        return {"ok": True, "result": result}
+        return result
     decision = (
         Decision.objects.select_related("evaluation__inspection__claim__policy_version")
         .filter(claim=claim)
@@ -113,4 +126,36 @@ def _outcome(request: HttpRequest, claim_id: str) -> dict[str, Any]:
         answers=_state(decision.evaluation.inspection).answered,
         claim=_out(claim),
     )
-    return {"ok": True, "result": result}
+    return result
+
+
+@router.get("/claims/{claim_id}/outcome.pdf", response={200: None, 422: ErrorEnvelope}, auth=_staff)
+def claim_outcome_pdf(request: HttpRequest, claim_id: str) -> HttpResponse:
+    """A plain outcome PDF for a decided claim. Built on demand, not stored; one audit row."""
+    from commands.models import AuditEntry
+
+    from .outcome_pdf import build_pdf
+
+    claim = read_claim(request, claim_id)
+    decision = Decision.objects.filter(claim=claim).first()
+    if claim.status != ClaimStatus.DECIDED or decision is None:
+        return error_response(validation_error("Only a decided claim has an outcome PDF."))
+    try:
+        outcome = build_outcome(claim)
+    except CommandError as error:
+        return error_response(error)
+    body = build_pdf(outcome, claim.customer, decision.created_at)
+    AuditEntry.objects.create(
+        principal_kind="user",
+        principal_id=str(request.auth.pk),
+        command="claim.outcome_pdf",
+        target_type="claim",
+        target_id=str(claim.pk),
+        before=None,
+        after={"claim_id": claim.claim_id},
+        idempotency_key=f"pdf-{claim.pk}-{uuid.uuid4().hex}",
+    )
+    response = HttpResponse(body, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="claim-{claim.claim_id}.pdf"'
+    response["Cache-Control"] = "no-store"
+    return response

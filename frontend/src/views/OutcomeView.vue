@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 
-import { getOutcome, statusLabel, type Outcome } from '@/api/claims'
+import { getOutcome, outcomePdfUrl, statusLabel, type Outcome } from '@/api/claims'
+import { useAuthStore } from '@/stores/auth'
 import Banner from '@/components/Banner.vue'
 import ClaimHeader from '@/components/ClaimHeader.vue'
 import OutcomeBadge from '@/components/OutcomeBadge.vue'
@@ -12,6 +13,9 @@ import StatusBadge from '@/components/StatusBadge.vue'
 const route = useRoute()
 const router = useRouter()
 const claimId = String(route.params.id)
+const isAdmin = useAuthStore().user?.role === 'admin'
+const listPath = isAdmin ? '/all-claims' : '/claims'
+const listLabel = isAdmin ? 'All claims' : 'My claims'
 const outcome = ref<Outcome | null>(null)
 const loading = ref(true)
 const error = ref<string>()
@@ -47,7 +51,7 @@ const answered = (a: Outcome['answers'][number]) => {
     <p v-else-if="forbidden" role="alert">You do not have access.</p>
     <template v-else-if="gone">
       <Banner variant="warning" message="This claim no longer exists." />
-      <RouterLink to="/claims">Back to My claims</RouterLink>
+      <RouterLink :to="listPath">Back to {{ listLabel }}</RouterLink>
     </template>
     <Banner v-else-if="error" variant="danger" :message="error" :action="{ label: 'Retry' }" @action="load" />
     <template v-else-if="outcome">
@@ -70,7 +74,18 @@ const answered = (a: Outcome['answers'][number]) => {
         </ul>
         <p class="muted">{{ battery }}</p>
         <p class="muted">{{ outcome.claim.customer.name }}</p>
-        <Button label="Continue" type="button" @click="router.push('/claims')" />
+        <div class="actions">
+          <Button v-if="!isAdmin" label="Continue" type="button" @click="router.push('/claims')" />
+          <Button v-else :label="`Back to ${listLabel}`" type="button" @click="router.push(listPath)" />
+          <Button
+            v-if="outcome.outcome !== 'awaiting_review'"
+            as="a"
+            :href="outcomePdfUrl(claimId)"
+            download
+            label="Download PDF"
+            severity="secondary"
+          />
+        </div>
       </section>
     </template>
   </main>
@@ -85,6 +100,10 @@ const answered = (a: Outcome['answers'][number]) => {
   margin: var(--p-graphite-spacing-6) auto;
   max-width: 40rem;
   text-align: center;
+}
+.actions {
+  display: flex;
+  gap: var(--p-graphite-spacing-2);
 }
 .badges {
   display: flex;

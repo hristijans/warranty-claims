@@ -13,12 +13,32 @@ export interface paths {
         };
         /**
          * List Claims
-         * @description The caller's own claims, newest first. The search text is never logged or audited.
+         * @description The caller's own claims, newest first.
          */
         get: operations["claims_api_list_claims"];
         put?: never;
         /** Admit Claim */
         post: operations["claims_api_admit_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/claims/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Claims
+         * @description Every non-deleted claim from every Technician, newest first (Admin only).
+         */
+        get: operations["claims_api_list_all_claims"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -295,6 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/outcome.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claim Outcome Pdf
+         * @description A plain outcome PDF for a decided claim. Built on demand, not stored; one audit row.
+         */
+        get: operations["claims_outcome_api_claim_outcome_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/confirm": {
         parameters: {
             query?: never;
@@ -527,6 +567,9 @@ export interface components {
             /** Serial Number */
             serial_number: string;
             customer: components["schemas"]["NamedRef"];
+            technician: components["schemas"]["NamedRef"];
+            /** Outcome */
+            outcome?: ("replace" | "repair" | "reject" | "awaiting_review") | null;
             /** Created At */
             created_at: string;
         };
@@ -930,6 +973,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_api_list_all_claims: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimPageEnvelope"];
                 };
             };
         };
@@ -1544,6 +1611,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OutcomeEnvelope"];
                 };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    claims_outcome_api_claim_outcome_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Content */
             422: {

@@ -18,6 +18,7 @@ dev = [
     "import-linter>=2.1",
     "httpx2",
     "hypothesis>=6.170.23",
+    "pypdf>=7.4.1",
 ]
 
 [tool.uv]
