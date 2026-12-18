@@ -31,6 +31,7 @@ class ModelCallIn(Schema):
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
     trace_id: str = Field(min_length=1, max_length=64)
+    subject: str = Field(default="", max_length=64)  # e.g. "policy_version:12"; an id, never text
     outcome: Literal["ok", "invalid_output", "budget_exceeded", "error"]
 
 

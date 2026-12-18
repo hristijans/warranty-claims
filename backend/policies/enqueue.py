@@ -24,3 +24,14 @@ def send_extract_task(upload_id: int, attempt_id: int) -> None:
     _client().send_task(
         TASK_NAME, kwargs={"upload_id": upload_id, "attempt_id": attempt_id}, queue=QUEUE
     )
+
+
+DRAFT_TASK_NAME = "ai.draft_policy"
+
+
+def send_draft_task(upload_id: int, run_id: str, admin_id: str) -> None:
+    _client().send_task(
+        DRAFT_TASK_NAME,
+        kwargs={"upload_id": upload_id, "run_id": run_id, "on_behalf_of": admin_id},
+        queue=QUEUE,
+    )

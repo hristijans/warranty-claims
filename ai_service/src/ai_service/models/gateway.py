@@ -51,6 +51,7 @@ class ModelGateway:
         user_text: str,
         schema: type[T],
         reject: Callable[[str], bool] | None = None,
+        subject: str = "",
     ) -> T:
         """Return validated output, or raise. The audit event is written before any result is."""
         cfg, model = self._registry.model(task)
@@ -64,6 +65,7 @@ class ModelGateway:
             "prompt_id": prompt.id,
             "input_hash": _hash([m.content for m in messages]),
             "trace_id": trace_id,
+            "subject": subject,
         }
         key = f"model-call-{trace_id}"
 
@@ -121,3 +123,44 @@ class ModelGateway:
         if result is None:
             raise ModelOutputInvalid(f"no valid output after {self._retries + 1} attempts")
         return result
+
+    async def embed(
+        self, task: str, texts: list[str], *, subject: str = "", prompt_id: str = "embedding.v1"
+    ) -> tuple[str, list[list[float]]]:
+        """Vectors for `texts` and the embedding model id. Budgeted and audited like any call;
+        the audit holds hashes and counts, never the text."""
+        cfg, embedder = self._registry.embeddings(task)
+        trace_id = uuid.uuid4().hex
+        base = {
+            "task": task,
+            "provider": cfg.provider,
+            "model": cfg.model,
+            "prompt_id": prompt_id,
+            "input_hash": _hash(texts),
+            "trace_id": trace_id,
+            "subject": subject,
+        }
+        key = f"model-call-{trace_id}"
+        tokens = max(1, sum(len(t) for t in texts) // 4)
+        if await self._audit.month_tokens(task) + tokens > cfg.monthly_token_budget:
+            await self._audit.record(
+                key,
+                {**base, "output_hash": "", "input_tokens": 0, "output_tokens": 0,
+                 "outcome": "budget_exceeded"},
+            )  # fmt: skip
+            raise BudgetExceeded(f"monthly token budget for {task} is used up")
+        try:
+            vectors = await embedder.aembed_documents(texts)
+        except Exception as exc:
+            await self._audit.record(
+                key,
+                {**base, "output_hash": "", "input_tokens": tokens, "output_tokens": 0,
+                 "outcome": "error"},
+            )  # fmt: skip
+            raise ModelCallFailed("the embedding call failed") from exc
+        await self._audit.record(
+            key,
+            {**base, "output_hash": _hash(vectors), "input_tokens": tokens, "output_tokens": 0,
+             "outcome": "ok"},
+        )  # fmt: skip
+        return cfg.model, [list(map(float, v)) for v in vectors]

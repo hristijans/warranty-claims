@@ -62,3 +62,11 @@ def max_output_retries() -> int:
 
 def chat_token_secret() -> str:
     return os.environ.get("CHAT_TOKEN_SECRET", "")
+
+
+def drafting_mode() -> str:
+    """`full` sends the whole policy to the agent; `rag` gives it a clause search instead."""
+    mode = os.environ.get("AI_DRAFT_MODE", "full")
+    if mode not in ("full", "rag"):
+        raise RuntimeError("AI_DRAFT_MODE must be 'full' or 'rag'")
+    return mode

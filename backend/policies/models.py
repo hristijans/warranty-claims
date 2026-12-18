@@ -234,3 +234,58 @@ class FindingAck(models.Model):
 
     def __str__(self) -> str:
         return f"FindingAck {self.finding_id}"
+
+
+class DraftStatus(models.TextChoices):
+    RUNNING = "running", "Running"
+    SUCCEEDED = "succeeded", "Succeeded"
+    FAILED = "failed", "Failed"
+
+
+class DraftRun(models.Model):
+    """One run of the drafting agent on a Policy Version. The mode and models are recorded so a
+    draft can be compared with another; a run never changes a Policy status by itself."""
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="draft_runs")
+    run_id = models.CharField(max_length=64)
+    number = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=12, choices=DraftStatus.choices, default=DraftStatus.RUNNING
+    )
+    mode = models.CharField(max_length=8, blank=True, default="")  # "full" or "rag"
+    embedding_model = models.CharField(max_length=100, blank=True, default="")
+    prompt_id = models.CharField(max_length=100, blank=True, default="")
+    failure_reason = models.CharField(max_length=40, blank=True, default="")
+    started_by = models.CharField(max_length=64)
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    counts = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["version", "run_id"], name="draft_run_id_unique"),
+            models.UniqueConstraint(fields=["version", "number"], name="draft_run_number_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"DraftRun {self.run_id}"
+
+
+class DraftedItem(models.Model):
+    """Marks an item the agent wrote. The drafted hash lets the review show "edited" once an
+    Admin changes it. Hand-written items have no row here, so a re-run can never touch them."""
+
+    version = models.ForeignKey(PolicyVersion, on_delete=models.CASCADE, related_name="drafted")
+    run = models.ForeignKey(DraftRun, on_delete=models.CASCADE, related_name="items")
+    kind = models.CharField(max_length=16)  # fact, question, rule or guidance
+    item_id = models.CharField(max_length=64)
+    drafted_hash = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["version", "kind", "item_id"], name="drafted_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"DraftedItem {self.kind} {self.item_id}"

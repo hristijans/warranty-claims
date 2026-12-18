@@ -8,14 +8,15 @@ import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 
 from ai_service import config
 
 from .errors import ModelConfigError
-from .fake import FakeChatModel
+from .fake import FakeChatModel, FakeEmbeddings
 
-TASKS = frozenset({"chat_intake"})
+TASKS = frozenset({"chat_intake", "policy_draft", "policy_embed"})
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,30 @@ def _openai(cfg: TaskConfig) -> BaseChatModel:
     return ChatOpenAI(model=cfg.model, temperature=0)
 
 
+EmbeddingFactory = Callable[[TaskConfig], Embeddings]
+
+
+def _fake_embeddings(cfg: TaskConfig) -> Embeddings:
+    return FakeEmbeddings()
+
+
+def _ollama_embeddings(cfg: TaskConfig) -> Embeddings:
+    from langchain_ollama import OllamaEmbeddings
+
+    return OllamaEmbeddings(model=cfg.model, base_url=config.ollama_base_url())
+
+
+def _openai_embeddings(cfg: TaskConfig) -> Embeddings:
+    from langchain_openai import OpenAIEmbeddings
+
+    return OpenAIEmbeddings(model=cfg.model)
+
+
+_EMBEDDING_FACTORIES: dict[str, EmbeddingFactory] = {
+    "fake": _fake_embeddings,
+    "ollama": _ollama_embeddings,
+    "openai": _openai_embeddings,
+}
 _FACTORIES: dict[str, Factory] = {"fake": _fake, "ollama": _ollama, "openai": _openai}
 
 
@@ -54,9 +79,11 @@ class ModelRegistry:
         self,
         env: Mapping[str, str] | None = None,
         factories: Mapping[str, Factory] | None = None,
+        embedding_factories: Mapping[str, EmbeddingFactory] | None = None,
     ) -> None:
         self._env = os.environ if env is None else env
         self._factories = {**_FACTORIES, **(factories or {})}
+        self._embedding_factories = {**_EMBEDDING_FACTORIES, **(embedding_factories or {})}
 
     def config(self, task: str) -> TaskConfig:
         if task not in TASKS:
@@ -76,3 +103,9 @@ class ModelRegistry:
     def model(self, task: str) -> tuple[TaskConfig, BaseChatModel]:
         cfg = self.config(task)
         return cfg, self._factories[cfg.provider](cfg)
+
+    def embeddings(self, task: str) -> tuple[TaskConfig, Embeddings]:
+        cfg = self.config(task)
+        if cfg.provider not in self._embedding_factories:
+            raise ModelConfigError(f"provider {cfg.provider!r} has no embeddings for {task}")
+        return cfg, self._embedding_factories[cfg.provider](cfg)

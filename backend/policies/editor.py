@@ -28,6 +28,8 @@ from .clause_api import _clause, _ensure_clauses, _locked, _ready_attempt, _text
 from .common import _parse_id
 from .models import (
     Clause,
+    DraftedItem,
+    DraftRun,
     PolicyUpload,
     PolicyVersion,
     ReviewMark,
@@ -106,6 +108,8 @@ class RuleOut(Schema):
     clause: ClauseRef | None
     reviewed: bool
     edited: bool
+    drafted_by_ai: bool = False
+    ai_edited: bool = False
     flags: list[FlagOut]
 
 
@@ -126,7 +130,18 @@ class QuestionOut(Schema):
     clause: ClauseRef | None
     reviewed: bool
     edited: bool
+    drafted_by_ai: bool = False
+    ai_edited: bool = False
     flags: list[FlagOut]
+
+
+class DraftOut(Schema):
+    """The latest drafting run, as the Review shows it. Absent when none ever ran."""
+
+    status: str  # running, succeeded or failed
+    number: int
+    mode: str | None
+    embedding_model: str | None
 
 
 class ReviewSummary(Schema):
@@ -143,6 +158,7 @@ class RuleSetOut(Schema):
     rules: list[RuleOut]
     questions: list[QuestionOut]
     review: ReviewSummary
+    draft: DraftOut | None = None
 
 
 class RuleSetEnvelope(Schema):
@@ -150,9 +166,12 @@ class RuleSetEnvelope(Schema):
     result: RuleSetOut
 
 
-def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any, flags_of: Any) -> RuleOut:
+def _rule_out(
+    r: Rule, rule_set: RuleSet, state: Any, clause_of: Any, flags_of: Any, ai: Any
+) -> RuleOut:
     digest = content_hash(r)
     reviewed, edited = state(r.id, digest)
+    drafted_by_ai, ai_edited = ai("rule", r.id, digest)
     return RuleOut(
         id=r.id,
         condition=r.condition,
@@ -164,6 +183,8 @@ def _rule_out(r: Rule, rule_set: RuleSet, state: Any, clause_of: Any, flags_of: 
         clause=clause_of(r.source_clause),
         reviewed=reviewed,
         edited=edited,
+        drafted_by_ai=drafted_by_ai,
+        ai_edited=ai_edited,
         flags=flags_of(r.id),
     )
 
@@ -175,10 +196,12 @@ def _question_out(
     state: Any,
     clause_of: Any,
     flags_of: Any,
+    ai: Any,
 ) -> QuestionOut:
     fact = facts[q.fact_id]
     digest = content_hash(q)
     reviewed, edited = state(q.id, digest)
+    drafted_by_ai, ai_edited = ai("question", q.id, digest)
     return QuestionOut(
         id=q.id,
         text=q.text,
@@ -196,6 +219,8 @@ def _question_out(
         clause=clause_of(q.source_clause),
         reviewed=reviewed,
         edited=edited,
+        drafted_by_ai=drafted_by_ai,
+        ai_edited=ai_edited,
         flags=flags_of(q.id),
     )
 
@@ -231,10 +256,19 @@ def build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion) 
     def flags_of(item_id: str) -> list[FlagOut]:
         return by_item.get(item_id, [])
 
+    drafted = {
+        (d.kind, d.item_id): d.drafted_hash for d in DraftedItem.objects.filter(version=version)
+    }
+
+    def ai(kind: str, item_id: str, current: str) -> tuple[bool, bool]:
+        recorded = drafted.get((kind, item_id))
+        return recorded is not None, recorded is not None and recorded != current
+
+    latest = DraftRun.objects.filter(version=version).first()
     facts_by_id = {f.id: f for f in rule_set.facts}
-    rules = [_rule_out(r, rule_set, state, clause_of, flags_of) for r in rule_set.rules]
+    rules = [_rule_out(r, rule_set, state, clause_of, flags_of, ai) for r in rule_set.rules]
     questions = [
-        _question_out(q, rule_set, facts_by_id, state, clause_of, flags_of)
+        _question_out(q, rule_set, facts_by_id, state, clause_of, flags_of, ai)
         for q in logic.questions_ordered(rule_set)
     ]
     return RuleSetOut(
@@ -261,6 +295,16 @@ def build(upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion) 
         review=ReviewSummary(
             reviewed=sum(x.reviewed for x in rules) + sum(x.reviewed for x in questions),
             total=len(rules) + len(questions),
+        ),
+        draft=(
+            DraftOut(
+                status=latest.status,
+                number=latest.number,
+                mode=latest.mode or None,
+                embedding_model=latest.embedding_model or None,
+            )
+            if latest
+            else None
         ),
     )
 

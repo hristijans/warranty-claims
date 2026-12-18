@@ -123,3 +123,18 @@ def test_the_evaluation_view_exposes_no_outcome(
     with pytest.raises(psycopg.errors.UndefinedColumn):
         ai_conn.execute("SELECT outcome FROM ai_read.evaluation")
     _fails(ai_conn, "SELECT outcome FROM public.claims_evaluation")
+
+
+def test_role_writes_the_clause_index_and_nothing_else_new(
+    ai_conn: psycopg.Connection[Any],
+) -> None:
+    ai_conn.execute("SET search_path = ai")
+    ai_conn.execute(
+        "INSERT INTO clause_embedding (upload_id, clause_id, run_id, model, embedding)"
+        " VALUES (1, 2, 'r', 'm', %s)",
+        ([0.5, 1.0],),
+    )
+    row = ai_conn.execute("SELECT embedding FROM clause_embedding WHERE upload_id = 1").fetchone()
+    assert row is not None and row[0] == [0.5, 1.0]
+    ai_conn.execute("DELETE FROM clause_embedding WHERE upload_id = 1")
+    _fails(ai_conn, "SELECT 1 FROM public.policies_policyversion")

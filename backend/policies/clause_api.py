@@ -14,6 +14,7 @@ from .common import UploadOut, _parse_id, _upload_out
 from .models import (
     AttemptStatus,
     Clause,
+    DraftedItem,
     GuidanceText,
     PolicyUpload,
     PolicyVersion,
@@ -44,6 +45,7 @@ class ClauseOut(Schema):
     link_count: int
     linked: list[LinkedItem]
     guidance: bool
+    guidance_drafted: bool = False
 
 
 class SourceOut(Schema):
@@ -108,6 +110,11 @@ def _build(
     upload: PolicyUpload, attempt: UploadAttempt, version: PolicyVersion, text: str
 ) -> SourceOut:
     links = _links(version, upload)
+    ai_guidance = set(
+        DraftedItem.objects.filter(version=version, kind="guidance").values_list(
+            "item_id", flat=True
+        )
+    )
     out: list[ClauseOut] = []
     for clause in Clause.objects.filter(attempt=attempt).order_by("char_start"):
         mine = logic.links_to(links, clause.char_start, clause.char_end)
@@ -121,6 +128,7 @@ def _build(
                 text=text[clause.char_start : clause.char_end],
                 link_count=len(mine),
                 guidance=any(x.kind == "guidance" for x in mine),
+                guidance_drafted=any(x.kind == "guidance" and x.id in ai_guidance for x in mine),
                 linked=[LinkedItem(kind=x.kind, id=x.id) for x in mine],  # type: ignore[arg-type]
             )
         )

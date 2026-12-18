@@ -165,6 +165,15 @@ export const moveQuestion = (uploadId: string, questionId: string, direction: 'u
 
 export { inUse } from './brands'
 
+export const draftAgain = (uploadId: string, key: string) =>
+  settle<RuleSet>(
+    policiesClient.POST('/api/policy-uploads/{upload_id}/draft-again', {
+      params: { path: at(uploadId), header: header(key) },
+    }),
+  )
+
+export type DraftState = components['schemas']['DraftOut']
+
 export const markReviewed = (uploadId: string, itemId: string, expectedHash: string, key: string) =>
   settle<RuleSet>(
     policiesClient.PUT('/api/policy-uploads/{upload_id}/review/{item_id}', {

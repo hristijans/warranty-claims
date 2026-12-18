@@ -77,5 +77,8 @@ CHAT_TOKEN_SECRET = optional("CHAT_TOKEN_SECRET", "")
 CHAT_TOKEN_TTL_SECONDS = int(optional("CHAT_TOKEN_TTL_SECONDS", "300"))
 # Broker the ai worker listens on; the backend only publishes to it.
 AI_BROKER_URL = optional("AI_BROKER_URL", "")
+# Off by default: extraction then ends in Ready for review exactly as before. When on, extraction
+# hands the policy to the drafting agent and the policy stays Ingesting until drafting ends.
+POLICY_DRAFTING_ENABLED = optional("POLICY_DRAFTING_ENABLED", "") in ("1", "true", "yes")
 # Extraction results carry the whole policy text as JSON (up to 5M characters).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024 * 1024

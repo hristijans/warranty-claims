@@ -63,6 +63,7 @@ services:
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
       CHAT_TOKEN_SECRET: ${CHAT_TOKEN_SECRET:?CHAT_TOKEN_SECRET is required}
       AI_BROKER_URL: redis://valkey:6379/1
+      POLICY_DRAFTING_ENABLED: ${POLICY_DRAFTING_ENABLED:-}
       MEDIA_ROOT: /data/media
     volumes:
       - mediadata:/data/media
@@ -114,6 +115,12 @@ services:
       # fake; set `ollama:<model>` (with OLLAMA_BASE_URL) or `openai:<model>` and OPENAI_API_KEY.
       AI_MODEL_CHAT_INTAKE: ${AI_MODEL_CHAT_INTAKE:-fake:scripted}
       AI_BUDGET_CHAT_INTAKE_TOKENS: ${AI_BUDGET_CHAT_INTAKE_TOKENS:-1000000}
+      AI_MODEL_POLICY_DRAFT: ${AI_MODEL_POLICY_DRAFT:-fake:scripted}
+      AI_BUDGET_POLICY_DRAFT_TOKENS: ${AI_BUDGET_POLICY_DRAFT_TOKENS:-1000000}
+      AI_MODEL_POLICY_EMBED: ${AI_MODEL_POLICY_EMBED:-fake:embed}
+      AI_BUDGET_POLICY_EMBED_TOKENS: ${AI_BUDGET_POLICY_EMBED_TOKENS:-1000000}
+      # "full" gives the drafting agent the whole policy; "rag" gives it a clause search instead.
+      AI_DRAFT_MODE: ${AI_DRAFT_MODE:-full}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:

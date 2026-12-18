@@ -424,6 +424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-uploads/{upload_id}/draft-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draft Again */
+        post: operations["policies_draft_again_api_draft_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy-uploads/{upload_id}/approve": {
         parameters: {
             query?: never;
@@ -625,6 +642,11 @@ export interface components {
             linked: components["schemas"]["LinkedItem"][];
             /** Guidance */
             guidance: boolean;
+            /**
+             * Guidance Drafted
+             * @default false
+             */
+            guidance_drafted: boolean;
         };
         /** LinkedItem */
         LinkedItem: {
@@ -821,6 +843,20 @@ export interface components {
              */
             value: string;
         };
+        /**
+         * DraftOut
+         * @description The latest drafting run, as the Review shows it. Absent when none ever ran.
+         */
+        DraftOut: {
+            /** Status */
+            status: string;
+            /** Number */
+            number: number;
+            /** Mode */
+            mode: string | null;
+            /** Embedding Model */
+            embedding_model: string | null;
+        };
         /** FactOut */
         FactOut: {
             /** Id */
@@ -965,6 +1001,16 @@ export interface components {
             reviewed: boolean;
             /** Edited */
             edited: boolean;
+            /**
+             * Drafted By Ai
+             * @default false
+             */
+            drafted_by_ai: boolean;
+            /**
+             * Ai Edited
+             * @default false
+             */
+            ai_edited: boolean;
             /** Flags */
             flags: components["schemas"]["FlagOut"][];
         };
@@ -994,6 +1040,16 @@ export interface components {
             reviewed: boolean;
             /** Edited */
             edited: boolean;
+            /**
+             * Drafted By Ai
+             * @default false
+             */
+            drafted_by_ai: boolean;
+            /**
+             * Ai Edited
+             * @default false
+             */
+            ai_edited: boolean;
             /** Flags */
             flags: components["schemas"]["FlagOut"][];
         };
@@ -1023,6 +1079,7 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuestionOut"][];
             review: components["schemas"]["ReviewSummary"];
+            draft?: components["schemas"]["DraftOut"] | null;
         };
         /** SourceClause */
         SourceClause: {
@@ -2849,6 +2906,57 @@ export interface operations {
                 "application/json": components["schemas"]["SaveDraftIn"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    policies_draft_again_api_draft_again: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

@@ -21,7 +21,7 @@ from commands.service import CommandContext, register_command, run_command
 from commands.service_auth import service_token
 from engine import RuleSet
 
-from . import enqueue, storage
+from . import drafting, enqueue, storage
 from .common import UploadOut, _parse_id, _upload_out
 from .models import (
     AttemptStatus,
@@ -398,14 +398,19 @@ def report_extraction(
             rule_set=RuleSet().model_dump(mode="json"),
         )
         version.battery_types.set(types)
-        upload.status = UploadStatus.READY_FOR_REVIEW
-        upload.save(update_fields=["status"])
-        notify(
-            [upload.uploaded_by],
-            POLICY_READY,
-            str(version.pk),
-            "Ingestion completed, ready for review",
-        )
+        if drafting.enabled():
+            # The Policy stays Ingesting until drafting ends; the agent's finish call moves it
+            # to Ready for review and sends the notice.
+            drafting.open_run(version, str(upload.uploaded_by_id), upload)
+        else:
+            upload.status = UploadStatus.READY_FOR_REVIEW
+            upload.save(update_fields=["status"])
+            notify(
+                [upload.uploaded_by],
+                POLICY_READY,
+                str(version.pk),
+                "Ingestion completed, ready for review",
+            )
         ctx.audit(
             target_type="policy_upload",
             target_id=str(upload.pk),

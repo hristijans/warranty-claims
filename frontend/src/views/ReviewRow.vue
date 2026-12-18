@@ -171,6 +171,7 @@ function staleSave(message: string) {
             <Checkbox :model-value="item.reviewed" binary :input-id="inputId" :disabled="pending || locked" :aria-label="`Mark ${kind} ${item.id} reviewed`" @update:model-value="toggle" />
             Mark reviewed
           </label>
+          <span v-if="item.drafted_by_ai" class="mark mark-ai">Drafted by AI<template v-if="item.ai_edited"> · edited</template></span>
           <span v-if="item.reviewed" class="mark mark-ok">Reviewed</span>
           <span v-else-if="item.edited" class="mark mark-edited">Edited</span>
           <span v-if="editable && !canEdit" class="muted">The editor cannot show this condition.</span>
@@ -286,6 +287,10 @@ function staleSave(message: string) {
 }
 .mark-edited {
   color: var(--p-graphite-warning);
+}
+.mark-ai {
+  color: var(--p-graphite-muted);
+  font-weight: 400;
 }
 .flags {
   list-style: none;

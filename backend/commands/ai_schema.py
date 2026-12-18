@@ -51,6 +51,20 @@ CHECKPOINT_STATEMENTS = (
     "ON CONFLICT DO NOTHING",
 )
 
+# Retrieval index for the drafting agent (Story 9.4): one row per clause of a policy upload. The
+# vector is a plain float array and similarity is computed by the service, so no extension is
+# needed. Clause text is not stored here; only ids and numbers.
+EMBEDDING_STATEMENTS = (
+    """CREATE TABLE IF NOT EXISTS clause_embedding (
+        upload_id BIGINT NOT NULL,
+        clause_id BIGINT NOT NULL,
+        run_id TEXT NOT NULL,
+        model TEXT NOT NULL,
+        embedding DOUBLE PRECISION[] NOT NULL,
+        PRIMARY KEY (upload_id, clause_id))""",
+)
+EMBEDDING_TABLES = ("clause_embedding",)
+
 # Purpose-built views. They list columns explicitly and never touch the customers table or any
 # user, contact, photo or note column. Deleted claims, inspections and superseded answers are
 # filtered out, so the service sees only live state.
@@ -97,7 +111,7 @@ def create_schemas(cursor: Any) -> None:
     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {CHECKPOINT_SCHEMA}")
     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {VIEW_SCHEMA}")
     cursor.execute(f"SET LOCAL search_path = {CHECKPOINT_SCHEMA}")
-    for statement in CHECKPOINT_STATEMENTS:
+    for statement in (*CHECKPOINT_STATEMENTS, *EMBEDDING_STATEMENTS):
         cursor.execute(statement)
     cursor.execute("SET LOCAL search_path = public")
     for statement in VIEW_STATEMENTS:
@@ -120,4 +134,8 @@ def grant_ai_role(cursor: Any, role: str) -> bool:
             "SELECT" if table == "checkpoint_migrations" else "SELECT, INSERT, UPDATE, DELETE"
         )
         cursor.execute(f"GRANT {privileges} ON {CHECKPOINT_SCHEMA}.{table} TO {quoted}")
+    for table in EMBEDDING_TABLES:
+        cursor.execute(
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON {CHECKPOINT_SCHEMA}.{table} TO {quoted}"
+        )
     return True

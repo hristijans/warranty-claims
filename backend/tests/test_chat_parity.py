@@ -47,6 +47,12 @@ def _gap_policy() -> RuleSet:
 _WORLD: dict[int, Any] = {}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_world() -> None:
+    """The cache is keyed by `id(ctx)`, which Python reuses; never carry it between tests."""
+    _WORLD.clear()
+
+
 def _world(ctx: Ctx) -> Any:
     """The active policy and its brand and battery type, built once per test."""
     if id(ctx) not in _WORLD:

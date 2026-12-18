@@ -37,7 +37,10 @@ async function confirm() {
       <p class="excerpt">{{ clause.text }}</p>
     </div>
     <div class="item">
-      <p class="summary"><strong>Guidance</strong></p>
+      <p class="summary">
+        <strong>Guidance</strong>
+        <span v-if="clause.guidance_drafted" class="ai"> · Drafted by AI</span>
+      </p>
       <p class="meta">Shown to technicians. It never changes an outcome.</p>
       <div v-if="editable" class="controls">
         <Button label="Remove guidance" text size="small" severity="danger" :aria-label="`Remove guidance ${clause.label}`" @click="ask" />
@@ -55,6 +58,9 @@ async function confirm() {
 </template>
 
 <style scoped>
+.ai {
+  color: var(--p-graphite-muted);
+}
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

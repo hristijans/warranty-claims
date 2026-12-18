@@ -383,7 +383,14 @@ AI_COMMANDS = {
     "proposal.propose",
     "proposal.confirm",
     "proposal.reject",
-}  # service-token command, replays in test_model_calls.py and test_proposals.py
+    "draft.propose_fact",
+    "draft.propose_question",
+    "draft.propose_rule",
+    "draft.propose_guidance",
+    "draft.flag_ambiguity",
+    "draft.finish",
+    "draft.again",
+}  # service-token commands, replays in test_model_calls.py, test_proposals.py, test_draft_agent.py
 
 POLICY_COMMANDS = {
     "policy_upload.create",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { getApprovalCheck, getRangeFindings, getRuleSet, type ApprovalCheck, type Clause, type Finding, type FindingsResult, type FlagState, type RuleSet } from '@/api/policies'
 import Banner from '@/components/Banner.vue'
@@ -73,6 +73,15 @@ async function load() {
   loading.value = false
 }
 onMounted(load)
+
+/** While the drafting agent runs, look again every few seconds; reload once when it ends. */
+const POLL_MS = 4000
+const timer = setInterval(async () => {
+  if (ruleSet.value?.draft?.status !== 'running') return
+  const res = await getRuleSet(props.uploadId)
+  if (res.ok && res.result.draft?.status !== 'running') await reload()
+}, POLL_MS)
+onBeforeUnmount(() => clearInterval(timer))
 async function reload() {
   await load()
   emit('changed')
@@ -122,6 +131,8 @@ function updated(next: RuleSet) {
         <button type="button" role="tab" :class="['tab', { 'tab-active': tab === 'questions' }]" :aria-selected="tab === 'questions'" @click="tab = 'questions'">Questions</button>
         <button type="button" role="tab" :class="['tab', { 'tab-active': tab === 'review' }]" :aria-selected="tab === 'review'" @click="tab = 'review'">Review</button>
       </div>
+      <Banner v-if="ruleSet.draft?.status === 'running'" variant="info" message="Drafting is running. New items appear when it finishes." />
+      <Banner v-else-if="ruleSet.draft?.status === 'failed'" variant="info" message="Drafting failed. Write the rules by hand." />
       <Banner v-if="!ruleSet.editable" variant="info" message="Only a draft or a version in review can be edited." />
       <Banner v-if="staleNotice" variant="warning" :message="`${staleNotice} Your change was not saved; the list now shows the latest.`" />
       <div v-show="tab === 'rules'" class="stack" role="tabpanel">

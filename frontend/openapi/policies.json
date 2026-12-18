@@ -2321,6 +2321,81 @@
         }
       }
     },
+    "/api/policy-uploads/{upload_id}/draft-again": {
+      "post": {
+        "operationId": "policies_draft_again_api_draft_again",
+        "summary": "Draft Again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/policy-uploads/{upload_id}/approve": {
       "post": {
         "operationId": "policies_approve_api_approve",
@@ -2908,6 +2983,11 @@
           "guidance": {
             "title": "Guidance",
             "type": "boolean"
+          },
+          "guidance_drafted": {
+            "default": false,
+            "title": "Guidance Drafted",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3466,6 +3546,49 @@
         "title": "DateValue",
         "type": "object"
       },
+      "DraftOut": {
+        "description": "The latest drafting run, as the Review shows it. Absent when none ever ran.",
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          }
+        },
+        "required": [
+          "status",
+          "number",
+          "mode",
+          "embedding_model"
+        ],
+        "title": "DraftOut",
+        "type": "object"
+      },
       "FactOut": {
         "properties": {
           "id": {
@@ -3961,6 +4084,16 @@
             "title": "Edited",
             "type": "boolean"
           },
+          "drafted_by_ai": {
+            "default": false,
+            "title": "Drafted By Ai",
+            "type": "boolean"
+          },
+          "ai_edited": {
+            "default": false,
+            "title": "Ai Edited",
+            "type": "boolean"
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/FlagOut"
@@ -4089,6 +4222,16 @@
             "title": "Edited",
             "type": "boolean"
           },
+          "drafted_by_ai": {
+            "default": false,
+            "title": "Drafted By Ai",
+            "type": "boolean"
+          },
+          "ai_edited": {
+            "default": false,
+            "title": "Ai Edited",
+            "type": "boolean"
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/FlagOut"
@@ -4172,6 +4315,16 @@
           },
           "review": {
             "$ref": "#/components/schemas/ReviewSummary"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

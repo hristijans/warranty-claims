@@ -7,7 +7,7 @@ from ai_service.config import CELERY_APP_NAME, QUEUE, broker_url
 app = Celery(
     CELERY_APP_NAME,
     broker=broker_url(),
-    include=["ai_service.extraction.tasks"],
+    include=["ai_service.extraction.tasks", "ai_service.drafting.tasks"],
 )
 app.conf.update(
     task_default_queue=QUEUE,
