@@ -108,8 +108,6 @@ def start_inspection(
             raise CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "Role not permitted")
         if claim.status not in _STARTABLE:
             raise validation_error("This claim can no longer be inspected.")
-        if payload.mode != "form":
-            raise validation_error("Chat is not available yet.", "mode")
         try:
             validate_rule_set(load_rule_set(claim.policy_version.rule_set))
         except RuleSetInvalid as exc:
@@ -132,7 +130,11 @@ def start_inspection(
             target_type="inspection",
             target_id=str(inspection.pk),
             before=None,
-            after={"claim_id": claim.claim_id, "number": inspection.number, "mode": "form"},
+            after={
+                "claim_id": claim.claim_id,
+                "number": inspection.number,
+                "mode": inspection.mode,
+            },
         )
         return _out(inspection)
 

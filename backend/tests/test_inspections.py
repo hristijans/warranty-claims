@@ -78,13 +78,16 @@ def test_other_technician_and_admin_cannot_start_or_list(ctx: Ctx, customer: Cus
     assert owner.get("/api/claims/999999/inspections").status_code == 404
 
 
-def test_chat_is_not_available_yet(ctx: Ctx, customer: Customer) -> None:
+def test_chat_can_be_started_and_the_mode_is_audited(ctx: Ctx, customer: Customer) -> None:
     tech = _tech("t1")
     claim = _claim(ctx, customer, tech)
     response = _start(tech, claim, mode="chat")
-    assert response.status_code == 422
-    assert response.json()["error"]["message"] == "Chat is not available yet."
-    assert Inspection.objects.count() == 0
+    assert response.status_code == 200, response.content
+    assert response.json()["result"]["mode"] == "chat"
+    assert Inspection.objects.get().mode == "chat"
+    assert AuditEntry.objects.get(command="inspection.start").after["mode"] == "chat"
+    bad = _start(tech, claim, "s2", mode="voice")
+    assert bad.status_code == 422 and Inspection.objects.count() == 1
 
 
 def test_a_claim_awaiting_a_decision_cannot_start(ctx: Ctx, customer: Customer) -> None:

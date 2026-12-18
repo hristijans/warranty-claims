@@ -1,14 +1,22 @@
 """The intake graph on fake views, a scripted extractor and a recording proposer (Story 6.4)."""
 
 import time
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
 import pytest
+from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
-from ai_service.chat.events import Degraded, ErrorEvent, ProposalCreated, RecommendationReady
+from ai_service.chat.events import (
+    OUTCOME_WORDS,
+    Degraded,
+    ErrorEvent,
+    ProposalCreated,
+    RecommendationReady,
+)
 from ai_service.chat.hub import EventHub
 from ai_service.chat.service import ChatService, Refused
 from ai_service.chat.token import TokenClaims
@@ -22,23 +30,26 @@ from engine import (
     And,
     BooleanValue,
     Comparison,
+    Escalation,
     Fact,
     FactType,
     InRange,
     Interval,
+    NextQuestion,
     Not,
     Outcome,
     Question,
     Rule,
     RuleSet,
     SourceClause,
+    evaluate,
 )
 
 CLAUSE = SourceClause(document_id="d", char_start=0, char_end=10)
 CLAIMS = TokenClaims(user_id=5, claim_id=7, inspection_id=9, expires_at=int(time.time()) + 600)
 
 
-def _rule_set(file_question: bool = False) -> dict[str, Any]:
+def _rule_set(file_question: bool = False, gap: bool = False) -> dict[str, Any]:
     swollen = Comparison(fact_id="swollen", op="eq", value=BooleanValue(value=True))
     no = Not(operand=swollen)
     facts = [
@@ -79,7 +90,22 @@ def _rule_set(file_question: bool = False) -> dict[str, Any]:
         Rule(id="r1", condition=swollen, outcome=Outcome.REPLACE, source_clause=CLAUSE),
         Rule(
             id="r2",
-            condition=And(operands=(no, InRange(fact_id="volts", interval=interval))),
+            condition=And(
+                operands=(
+                    no,
+                    InRange(
+                        fact_id="volts",
+                        interval=Interval(
+                            lower=D("10.0"),
+                            upper=D("14.0"),
+                            lower_closed=True,
+                            upper_closed=True,
+                        )
+                        if gap
+                        else interval,
+                    ),
+                )
+            ),
             outcome=Outcome.REJECT,
             source_clause=CLAUSE,
         ),
@@ -90,11 +116,11 @@ def _rule_set(file_question: bool = False) -> dict[str, Any]:
 
 
 class Reader:
-    def __init__(self, file_question: bool = False) -> None:
+    def __init__(self, file_question: bool = False, gap: bool = False) -> None:
         self.status = "gathering_evidence"
         self.answers: list[dict[str, Any]] = []
         self.final = False
-        self._rule_set = _rule_set(file_question)
+        self._rule_set = _rule_set(file_question, gap)
 
     async def claim(self, claim_pk: int) -> dict[str, Any] | None:
         return {"id": 7, "status": self.status, "as_of_date": "2026-12-01"}
@@ -477,3 +503,70 @@ async def test_rejecting_asks_the_same_question_again_and_stores_nothing() -> No
     assert rig.reader.answers == []
     await rig.service.reject(CLAIMS)  # a repeated call changes nothing
     assert await rig.texts() == texts
+
+
+PARITY_SCRIPTS: dict[str, list[tuple[str, Any]]] = {
+    "reject": [("swollen", False), ("volts", "12.5")],
+    "replace": [("swollen", True)],
+    "gap": [("swollen", False), ("volts", "14.05")],
+}
+
+
+def _form_run(script: list[tuple[str, Any]]) -> tuple[list[str], Any]:
+    """What the engine alone asks, in order, then its Decision: the form's behaviour."""
+    stored = RuleSet.model_validate(_rule_set(gap=True))
+    facts = {f.id: f for f in stored.facts}
+    answers: dict[str, Any] = {}
+    asked: list[str] = []
+    for fact_id, value in [*script, (None, None)]:
+        decision = evaluate(stored, answers, date(2026, 12, 1))
+        if not isinstance(decision, NextQuestion):
+            return asked, decision
+        asked.append(decision.question_id)
+        assert fact_id == decision.fact_id
+        answers[fact_id] = D(value) if facts[fact_id].type is FactType.NUMBER else value
+    raise AssertionError("the script did not finish the inspection")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", sorted(PARITY_SCRIPTS))
+async def test_chat_asks_the_same_questions_as_the_form_and_never_states_an_outcome(
+    name: str,
+) -> None:
+    script = PARITY_SCRIPTS[name]
+    form_asked, decision = _form_run(script)
+    extractions = [
+        Extraction(is_answer=True, value=v if not isinstance(v, str) else float(v))
+        for _, v in script
+    ]
+    proposals = [_ok(str(i + 1), v) for i, (_, v) in enumerate(script)]
+    rig = Rig(Extractor(*extractions), Proposer(*proposals), Reader(gap=True))
+    for index, (fact_id, value) in enumerate(script):
+        await rig.say("my answer", f"m{index}")
+        rig.reader.answer(fact_id, value)  # the Technician confirmed it in Django
+        await rig.service.resume(CLAIMS)
+    messages = await rig.service._messages(CLAIMS)
+    chat_asked = [str(m.id).split("-")[2] for m in messages if str(m.id).startswith("q-")]
+    assert chat_asked == form_asked, f"chat and form differ for {name}"
+    if name == "gap":
+        assert isinstance(decision, Escalation)
+    agent_texts = [str(m.content) for m in messages if not isinstance(m, HumanMessage)]
+    assert not [t for t in agent_texts if OUTCOME_WORDS.search(t)]
+    for _, event in rig.events:
+        assert not OUTCOME_WORDS.search(event.model_dump_json()), event
+
+
+@pytest.mark.anyio
+async def test_a_value_the_model_proposes_outside_the_range_stops_before_a_proposal() -> None:
+    rig = Rig(
+        Extractor(Extraction(is_answer=True, value=False), Extraction(is_answer=True, value=99.0)),
+        Proposer(_ok("1", False), _invalid("Voltage must be between 10.0 and 16.0 V.")),
+        Reader(gap=True),
+    )
+    await rig.say("no", "m0")
+    rig.reader.answer("swollen", False)
+    await rig.service.resume(CLAIMS)
+    texts = await rig.say("99", "m1")
+    assert texts[-1] == "Voltage must be between 10.0 and 16.0 V."
+    assert ProposalCreated not in [type(e) for _, e in rig.events[-2:]]
+    assert not await rig.waiting() and len(rig.reader.answers) == 1
