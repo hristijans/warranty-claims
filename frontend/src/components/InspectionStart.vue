@@ -2,6 +2,8 @@
 import Button from 'primevue/button'
 import { ref } from 'vue'
 
+import { chatStatus } from '@/api/chat'
+
 import { newIdempotencyKey, startInspection, type Inspection } from '@/api/claims'
 
 import Banner from './Banner.vue'
@@ -12,8 +14,19 @@ const emit = defineEmits<{ started: [inspection: Inspection] }>()
 const open = ref(false)
 const mode = ref<'form' | 'chat'>('form')
 const busy = ref(false)
+const chatDown = ref(false)
 const failure = ref<string>()
 let key = newIdempotencyKey()
+
+/** Asks the AI service whether chat is up; never holds the page, Start works meanwhile. */
+async function openChooser() {
+  open.value = true
+  chatDown.value = false
+  if (!(await chatStatus())) {
+    chatDown.value = true
+    mode.value = 'form'
+  }
+}
 
 async function start() {
   if (busy.value) return
@@ -40,7 +53,7 @@ async function start() {
       :label="first ? 'Start inspection' : 'Start another attempt'"
       :severity="first ? undefined : 'secondary'"
       type="button"
-      @click="open = true"
+      @click="openChooser"
     />
     <div v-else class="chooser" role="group" aria-label="Choose how to answer">
       <div class="options">
@@ -49,10 +62,11 @@ async function start() {
           <span class="title">Questions</span>
           <span class="hint">Answer the policy's questions one at a time.</span>
         </label>
-        <label :class="['option', { selected: mode === 'chat' }]">
-          <input v-model="mode" type="radio" name="mode" value="chat" :disabled="busy" />
+        <label :class="['option', { selected: mode === 'chat', unavailable: chatDown }]">
+          <input v-model="mode" type="radio" name="mode" value="chat" :disabled="busy || chatDown" />
           <span class="title">Chat</span>
           <span class="hint">Describe the battery in your own words.</span>
+          <span v-if="chatDown" class="note" role="status">Chat is unavailable right now. Use Questions.</span>
         </label>
       </div>
       <Banner v-if="failure" variant="danger" :message="failure" />
@@ -81,6 +95,13 @@ async function start() {
 }
 .option.selected {
   border-color: var(--p-graphite-accent);
+}
+.option.unavailable {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.note {
+  color: var(--p-graphite-muted);
 }
 .title {
   font-weight: 600;

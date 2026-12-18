@@ -1,11 +1,12 @@
 """Workflow checkpoints (AD-4). A checkpoint is a place to resume, never a record of the claim.
 
-It holds the claim id, inspection id, node position and chat messages, and nothing else. State
+It holds the claim id, inspection id, node position, chat messages and the reply-failure marker
+(failed message id, count, degraded), and nothing else. State
 that matters is read from Django's views each time; a missing or odd checkpoint is rebuilt from
 the Claim's status rather than failing.
 """
 
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain_core.messages import BaseMessage
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -14,7 +15,9 @@ from psycopg_pool import AsyncConnectionPool
 
 from .views import ViewReader
 
-ALLOWED_KEYS = frozenset({"claim_id", "inspection_id", "node", "messages"})
+ALLOWED_KEYS = frozenset(
+    {"claim_id", "inspection_id", "node", "messages", "failed", "failures", "degraded"}
+)
 NODE_INTAKE = "intake"
 NODE_DONE = "done"
 
@@ -24,6 +27,11 @@ class ChatState(TypedDict):
     inspection_id: int
     node: str
     messages: Annotated[list[BaseMessage], add_messages]
+    failed: NotRequired[
+        str
+    ]  # id of the Technician message whose reply failed; only a resend retries it
+    failures: NotRequired[int]  # consecutive failed replies
+    degraded: NotRequired[bool]  # chat is closed for this attempt; the Questions tab carries on
 
 
 def make_checkpointer(pool: AsyncConnectionPool[Any]) -> AsyncPostgresSaver:
@@ -69,6 +77,9 @@ async def load_or_rebuild(
             inspection_id=inspection_id,
             node=node if _node_for(str(claim["status"])) == NODE_INTAKE else NODE_DONE,
             messages=values["messages"],
+            failed=str(values.get("failed", "")),
+            failures=int(values.get("failures", 0)),
+            degraded=bool(values.get("degraded", False)),
         )
     return ChatState(
         claim_id=claim_id,

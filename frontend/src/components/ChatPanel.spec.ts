@@ -175,6 +175,46 @@ describe('ChatPanel', () => {
     expect(bodies[0].message_id).toBe(bodies[1].message_id)
   })
 
+  it('shows a Retry line under the last message after a failed reply and resends the same id', async () => {
+    const { wrapper, stream, calls } = await open()
+    await stream.push(frame(agent('q-4-q1-0', 'Is the case swollen?'), 1))
+    await wrapper.get('input').setValue('no')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await stream.push(frame({ type: 'error', code: 'failed', message: 'The assistant could not reply. Try again.' }))
+    expect(wrapper.get('.log').text()).toContain('The assistant could not reply. Try again.')
+    expect(wrapper.get('input').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('.bubble.technician').text()).toBe('no')
+    await button(wrapper, 'Retry')!.trigger('click')
+    await flushPromises()
+    const bodies = await Promise.all(calls.filter((c) => c.url.endsWith('/messages')).map((c) => c.clone().json()))
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0].message_id).toBe(bodies[1].message_id)
+    expect(wrapper.findAll('.bubble.technician')).toHaveLength(1)
+  })
+
+  it('shows the info banner and turns the input off once chat is degraded', async () => {
+    const { wrapper, stream } = await open()
+    await stream.push(frame(agent('q-4-q1-0', 'Is the case swollen?'), 1))
+    await stream.push(frame({ type: 'degraded', message: 'Chat is unavailable. Use the Questions tab.' }))
+    expect(wrapper.text()).toContain('Chat is unavailable. Use the Questions tab.')
+    expect(wrapper.text()).toContain('Is the case swollen?')
+    expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'Retry')).toBeUndefined()
+  })
+
+  it('treats a refused send with code degraded as degraded, not as a retryable failure', async () => {
+    const { wrapper } = await open({
+      'POST /chat/4/messages': () => json(409, { type: 'error', code: 'degraded', message: 'Chat is unavailable. Use the Questions tab.' }),
+    })
+    await wrapper.get('input').setValue('no')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Chat is unavailable. Use the Questions tab.')
+    expect(button(wrapper, 'Retry')).toBeUndefined()
+    expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+  })
+
   it('answered rows have no Edit link and Submit shows once everything is answered', async () => {
     const done = state({
       done: true, current: null,

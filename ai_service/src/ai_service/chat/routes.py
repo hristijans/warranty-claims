@@ -56,6 +56,17 @@ def _unavailable() -> JSONResponse:
     return JSONResponse(event.model_dump(), status_code=503)
 
 
+class Status(BaseModel):
+    available: bool
+
+
+@router.get("/status")
+async def status(request: Request) -> Status:
+    """Is chat worth offering right now? Carries no data about any claim, so it needs no token."""
+    service = _service(request)
+    return Status(available=service is not None and await service.available())
+
+
 @router.get("/{inspection_id}/stream", response_model=None)
 async def stream(
     request: Request,

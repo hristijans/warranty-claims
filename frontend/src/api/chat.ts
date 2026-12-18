@@ -106,3 +106,21 @@ export const resumeChat = (inspectionId: string, token: string) => post(inspecti
 
 /** The pending value was discarded in Django: the assistant asks the same Question again. */
 export const rejectChat = (inspectionId: string, token: string) => post(inspectionId, token, '/reject')
+
+/** How long the chooser waits for the status before treating chat as unavailable. */
+export const STATUS_TIMEOUT_MS = 2000
+
+/** Is chat worth offering? Any error or a slow answer counts as no. Never throws. */
+export async function chatStatus(): Promise<boolean> {
+  const timeout = new Promise<false>((resolve) => setTimeout(() => resolve(false), STATUS_TIMEOUT_MS))
+  const ask = (async () => {
+    try {
+      const response = await globalThis.fetch(new Request(`${window.location.origin}/chat/status`))
+      if (!response.ok) return false
+      return ((await response.json()) as { available?: boolean }).available === true
+    } catch {
+      return false
+    }
+  })()
+  return Promise.race([ask, timeout])
+}

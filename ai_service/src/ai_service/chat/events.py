@@ -15,6 +15,10 @@ OUTCOME_WORDS = re.compile(
 )
 
 
+DEGRADED_LINE = "Chat is unavailable. Use the Questions tab."
+FAILED_LINE = "The assistant could not reply. Try again."
+
+
 class _Event(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -51,8 +55,15 @@ class Typing(_Event):
 
 class ErrorEvent(_Event):
     type: Literal["error"] = "error"
-    code: Literal["too_long", "empty", "unavailable", "blocked", "closed", "invalid"]
+    code: Literal[
+        "too_long", "empty", "unavailable", "blocked", "closed", "invalid", "failed", "degraded"
+    ]
     message: str
+
+
+class Degraded(_Event):
+    type: Literal["degraded"] = "degraded"
+    message: str = DEGRADED_LINE
 
 
 class AuthExpired(_Event):
@@ -60,7 +71,13 @@ class AuthExpired(_Event):
 
 
 ChatEvent = Annotated[
-    AgentMessage | ProposalCreated | RecommendationReady | Typing | ErrorEvent | AuthExpired,
+    AgentMessage
+    | ProposalCreated
+    | RecommendationReady
+    | Typing
+    | ErrorEvent
+    | Degraded
+    | AuthExpired,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Any] = TypeAdapter(ChatEvent)

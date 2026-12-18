@@ -222,3 +222,25 @@ def test_nothing_can_change_after_submit(ctx: Ctx, customer: Customer) -> None:
     assert state["editable"] is False
     assert Decision.objects.count() == 1 and Inspection.objects.count() == 1
     assert Answer.objects.filter(superseded_at__isnull=True).count() == 2
+
+
+def test_a_form_inspection_completes_and_submits_with_no_network_to_the_ai_service(
+    ctx: Ctx, customer: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story 6.6: the Questions path never needs the AI service, so it works with it stopped."""
+    import socket
+
+    real = socket.socket.connect
+
+    def only_local_database(self: socket.socket, address: Any) -> Any:
+        host = address[0] if isinstance(address, tuple) else ""
+        if host not in ("127.0.0.1", "::1", "localhost", "db", "postgres"):
+            raise ConnectionRefusedError(f"unexpected outbound connection to {address}")
+        return real(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", only_local_database)
+    tech, ins = _setup(ctx, customer)
+    seq = _finish(tech, ins)
+    response = _submit(tech, ins, seq, "no-ai")
+    assert response.status_code == 200, response.content
+    assert response.json()["result"]["status"] == "decided"

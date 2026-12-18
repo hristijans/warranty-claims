@@ -246,3 +246,17 @@ async def test_without_a_database_the_chat_is_unavailable() -> None:
             headers={"Authorization": f"Bearer {mint()}"},
         )
     assert response.status_code == 503 and response.json()["code"] == "unavailable"
+
+
+def test_the_status_route_needs_no_token_and_says_only_whether_chat_is_available() -> None:
+    from fastapi.testclient import TestClient
+
+    from ai_service.main import app
+
+    saved = getattr(app.state, "chat", None)
+    app.state.chat = None
+    try:
+        response = TestClient(app).get("/chat/status")
+    finally:
+        app.state.chat = saved
+    assert response.status_code == 200 and response.json() == {"available": False}

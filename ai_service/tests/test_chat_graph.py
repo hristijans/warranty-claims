@@ -8,13 +8,13 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
-from ai_service.chat.events import ErrorEvent, ProposalCreated, RecommendationReady
+from ai_service.chat.events import Degraded, ErrorEvent, ProposalCreated, RecommendationReady
 from ai_service.chat.hub import EventHub
-from ai_service.chat.service import ChatService
+from ai_service.chat.service import ChatService, Refused
 from ai_service.chat.token import TokenClaims
 from ai_service.graphs.chat import DONE_LINE, FILE_LINE, TAB_LINE, Deps, Extraction
 from ai_service.models.audit import AuditSink
-from ai_service.models.errors import BudgetExceeded
+from ai_service.models.errors import BudgetExceeded, ModelCallFailed
 from ai_service.models.fake import FakeChatModel
 from ai_service.models.gateway import ModelGateway
 from ai_service.models.registry import ModelRegistry
@@ -298,15 +298,101 @@ async def test_a_stale_proposal_changes_nothing_and_says_nothing() -> None:
 @pytest.mark.anyio
 async def test_model_failure_is_signalled_and_a_resend_retries() -> None:
     rig = Rig(
-        Extractor(BudgetExceeded("over"), Extraction(is_answer=True, value=True)),
+        Extractor(ModelCallFailed("down"), Extraction(is_answer=True, value=True)),
         Proposer(_ok("2", True)),
     )
     texts = await rig.say("yes", "m1")
-    assert texts == ["Is the case swollen?", "yes"] and ErrorEvent in rig.kinds()
-    assert rig.proposer.calls == []
+    failed = [e for e in rig.events if isinstance(e[1], ErrorEvent)]
+    assert texts == ["Is the case swollen?", "yes"] and failed[0][1].code == "failed"  # type: ignore[attr-defined]
+    assert rig.proposer.calls == [] and rig.reader.answers == []
+    assert not rig.service.deps.availability.up
     await rig.say("yes", "m1")  # the same message id
     assert len(rig.proposer.calls) == 1 and await rig.waiting()
     assert (await rig.texts()).count("yes") == 1
+    assert rig.service.deps.availability.up
+
+
+@pytest.mark.anyio
+async def test_a_reconnect_does_not_call_the_model_again_after_a_failure() -> None:
+    rig = Rig(Extractor(ModelCallFailed("down")), Proposer())
+    await rig.say("yes", "m1")
+    assert len(rig.extractor.calls) == 1
+    async for _ in rig.service.stream(CLAIMS):
+        break  # history replay runs the graph once; it must not retry the reply
+    assert len(rig.extractor.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_three_failures_in_a_row_degrade_the_attempt() -> None:
+    rig = Rig(Extractor(*[ModelCallFailed("down")] * 3), Proposer())
+    await rig.say("yes", "m1")
+    await rig.say("yes", "m1")
+    assert Degraded not in rig.kinds()
+    await rig.say("yes", "m1")
+    assert rig.kinds().count(Degraded) == 1 and rig.reader.answers == []
+    with pytest.raises(Refused) as refused:
+        await rig.say("hello", "m2")
+    assert refused.value.status == 409 and refused.value.event.code == "degraded"
+    frames = [f async for f in _first(rig.service.stream(CLAIMS), 6)]
+    assert any("event: degraded" in f for f in frames)
+
+
+@pytest.mark.anyio
+async def test_a_success_resets_the_failure_count() -> None:
+    rig = Rig(
+        Extractor(
+            ModelCallFailed("x"),
+            ModelCallFailed("x"),
+            Extraction(is_answer=False),
+            ModelCallFailed("x"),
+            ModelCallFailed("x"),
+        ),
+        Proposer(),
+    )
+    await rig.say("a", "m1")
+    await rig.say("a", "m1")
+    await rig.say("a", "m1")  # not an answer: a reply, so the count restarts
+    await rig.say("b", "m2")
+    await rig.say("b", "m2")
+    assert Degraded not in rig.kinds()
+
+
+@pytest.mark.anyio
+async def test_an_exhausted_budget_degrades_at_once() -> None:
+    rig = Rig(Extractor(BudgetExceeded("over")), Proposer())
+    await rig.say("yes", "m1")
+    assert rig.kinds().count(Degraded) == 1 and ErrorEvent not in rig.kinds()
+    assert rig.proposer.calls == [] and rig.reader.answers == []
+
+
+@pytest.mark.anyio
+async def test_status_follows_the_model_and_the_budget() -> None:
+    class Gateway:
+        def __init__(self, inner: Any) -> None:
+            self.budget = True
+            self.call = inner.call
+
+        async def has_budget(self, task: str) -> bool:
+            return self.budget
+
+    rig = Rig(Extractor(ModelCallFailed("down")), Proposer())
+    gateway = Gateway(rig.extractor)
+    rig.service.deps.gateway = gateway  # type: ignore[assignment]
+    assert await rig.service.available()
+    gateway.budget = False
+    assert not await rig.service.available()
+    gateway.budget = True
+    await rig.say("yes", "m1")
+    assert not await rig.service.available()
+
+
+async def _first(stream: Any, count: int) -> Any:
+    seen = 0
+    async for frame in stream:
+        yield frame
+        seen += 1
+        if seen >= count:
+            return
 
 
 @pytest.mark.anyio

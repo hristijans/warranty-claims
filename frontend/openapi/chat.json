@@ -53,6 +53,7 @@
           "mapping": {
             "agent_message": "#/components/schemas/AgentMessage",
             "auth_expired": "#/components/schemas/AuthExpired",
+            "degraded": "#/components/schemas/Degraded",
             "error": "#/components/schemas/ErrorEvent",
             "proposal_created": "#/components/schemas/ProposalCreated",
             "recommendation_ready": "#/components/schemas/RecommendationReady",
@@ -77,9 +78,30 @@
             "$ref": "#/components/schemas/ErrorEvent"
           },
           {
+            "$ref": "#/components/schemas/Degraded"
+          },
+          {
             "$ref": "#/components/schemas/AuthExpired"
           }
         ]
+      },
+      "Degraded": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "default": "Chat is unavailable. Use the Questions tab.",
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "degraded",
+            "default": "degraded",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "Degraded",
+        "type": "object"
       },
       "ErrorEvent": {
         "additionalProperties": false,
@@ -91,7 +113,9 @@
               "unavailable",
               "blocked",
               "closed",
-              "invalid"
+              "invalid",
+              "failed",
+              "degraded"
             ],
             "title": "Code",
             "type": "string"

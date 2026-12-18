@@ -53,6 +53,7 @@ describe('ClaimView', () => {
 
   it('starts with Questions preselected and Chat enabled, then shows the attempt and tabs', async () => {
     const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'GET /chat/status': () => json(200, { available: true }),
       'POST /api/claims/9/inspections': () => json(200, { ok: true, result: attempt(1) }),
     })
     await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
@@ -76,6 +77,7 @@ describe('ClaimView', () => {
   it('starting Chat opens a locked Chat tab with Questions disabled', async () => {
     const chat = { ...attempt(1), mode: 'chat' }
     const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'GET /chat/status': () => json(200, { available: true }),
       'POST /api/claims/9/inspections': () => json(200, { ok: true, result: chat }),
       'POST /api/inspections/1/chat-token': () => json(403, { ok: false, error: { code: 'ForbiddenPrincipal', message: 'no', details: null } }),
     })
@@ -91,6 +93,38 @@ describe('ClaimView', () => {
     expect(w.find('.chat-panel').exists() || w.text().includes('You do not have access.')).toBe(true)
     expect(w.find('.questions').exists()).toBe(false)
     expect(w.get('.attempts-list').text()).toContain('Chat')
+  })
+
+  it('disables Chat with a note when the AI service reports it is down, and Start still works', async () => {
+    const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+      'GET /chat/status': () => json(200, { available: false }),
+      'POST /api/claims/9/inspections': () => json(200, { ok: true, result: attempt(1) }),
+    })
+    await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
+    await flushPromises()
+    const radios = w.findAll('input[type=radio]')
+    expect(radios[1]!.attributes('disabled')).toBeDefined()
+    expect((radios[0]!.element as HTMLInputElement).checked).toBe(true)
+    expect(w.text()).toContain('Chat is unavailable right now. Use Questions.')
+    await w.findAll('button').find((b) => b.text() === 'Start')!.trigger('click')
+    await flushPromises()
+    expect(await calls.find((c) => c.method === 'POST')!.clone().json()).toEqual({ mode: 'form' })
+  })
+
+  it('treats a status call that never answers as down within two seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await open(() => json(200, { ok: true, result: CLAIM }), {
+        'GET /chat/status': () => new Promise<Response>(() => {}),
+      })
+      await w.findAll('button').find((b) => b.text() === 'Start inspection')!.trigger('click')
+      expect(w.findAll('button').find((b) => b.text() === 'Start')!.attributes('disabled')).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(2100)
+      await flushPromises()
+      expect(w.findAll('input[type=radio]')[1]!.attributes('disabled')).toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('lists earlier attempts newest first and offers another attempt', async () => {

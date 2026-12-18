@@ -35,6 +35,14 @@ class ModelGateway:
         self._audit = audit
         self._retries = config.max_output_retries() if max_retries is None else max_retries
 
+    async def has_budget(self, task: str) -> bool:
+        """False when the task's monthly budget is used up or the task is not configured."""
+        try:
+            cfg = self._registry.config(task)
+            return await self._audit.month_tokens(task) < cfg.monthly_token_budget
+        except Exception:  # noqa: BLE001 - a status check never raises
+            return False
+
     async def call(
         self,
         task: str,

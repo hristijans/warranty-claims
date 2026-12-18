@@ -11,11 +11,12 @@ from pydantic import BaseModel
 
 from ai_service.checkpoint import thread_id
 from ai_service.graphs.chat import GATHERING, Deps, build_chat_graph
-from ai_service.views import ViewReader
 
 from .events import (
+    DEGRADED_LINE,
     AgentMessage,
     AuthExpired,
+    Degraded,
     ErrorEvent,
     RecommendationReady,
     Typing,
@@ -43,14 +44,14 @@ def _event_for(message: BaseMessage, index: int) -> tuple[BaseModel, int]:
 
 
 class ChatService:
-    def __init__(self, graph: Any, reader: ViewReader, hub: EventHub) -> None:
-        self.graph, self.reader, self.hub = graph, reader, hub
+    def __init__(self, graph: Any, deps: Deps, hub: EventHub) -> None:
+        self.graph, self.deps, self.reader, self.hub = graph, deps, deps.reader, hub
 
     @classmethod
     def create(cls, saver: Any, deps: Deps, hub: EventHub) -> "ChatService":
         """Wire the graph so its events go to the open streams of that inspection."""
         deps.emit = hub.publish
-        return cls(build_chat_graph(saver, deps), deps.reader, hub)
+        return cls(build_chat_graph(saver, deps), deps, hub)
 
     async def _check_live(self, claims: TokenClaims) -> None:
         """The token proves who; the database still decides whether chat is open."""
@@ -91,7 +92,17 @@ class ChatService:
         proposed_at = int(proposals[-1].rsplit("-", 2)[1])
         return int(inspection["answer_seq"]) > proposed_at
 
-    async def _run(self, claims: TokenClaims, messages: list[BaseMessage]) -> list[BaseMessage]:
+    async def _degraded(self, claims: TokenClaims) -> bool:
+        state = await self.graph.aget_state(self._config(claims))
+        return bool(state and state.values and state.values.get("degraded"))
+
+    async def available(self) -> bool:
+        """The chooser's lightweight status: the model answered last time and has budget left."""
+        return self.deps.availability.up and await self.deps.gateway.has_budget("chat_intake")
+
+    async def _run(
+        self, claims: TokenClaims, messages: list[BaseMessage], retry: bool = False
+    ) -> list[BaseMessage]:
         config = self._config(claims)
         if not messages and await self._waiting(claims):
             # Nothing new to read: stay at the interrupt unless a confirmation has landed.
@@ -103,6 +114,7 @@ class ChatService:
                 "claim_id": claims.claim_id,
                 "inspection_id": claims.inspection_id,
                 "messages": messages,
+                **({"failed": ""} if retry else {}),
             },
             config,
         )
@@ -121,13 +133,16 @@ class ChatService:
         if not 0 < len(message_id) <= 64:
             raise Refused(422, ErrorEvent(code="invalid", message="Message id is not valid."))
         await self._check_live(claims)
+        if await self._degraded(claims):
+            raise Refused(409, ErrorEvent(code="degraded", message=DEGRADED_LINE))
         async with self.hub.lock(claims.inspection_id):
             known = {getattr(m, "id", None) for m in await self._messages(claims)}
+            if message_id in known:  # a resend: stored already, so only retry its reply
+                self._publish_new(claims, await self._run(claims, [], retry=True), known)
+                return False
             current = await self._run(claims, [])  # the Question is on screen first
             self._publish_new(claims, current, known)
             seen = {getattr(m, "id", None) for m in current}
-            if message_id in seen:
-                return False  # a resend: stored already, and the run above retried any reply
             self.hub.publish(claims.inspection_id, Typing())
             after = await self._run(claims, [HumanMessage(id=message_id, content=body)])
             self._publish_new(claims, after, seen)
@@ -179,6 +194,8 @@ class ChatService:
                 if event_id > sent:
                     sent = event_id
                     yield sse(event, event_id)
+            if await self._degraded(claims):
+                yield sse(Degraded())
             if any(str(getattr(m, "id", "")).startswith("done-") for m in messages):
                 evaluation = await self.reader.evaluation(claims.inspection_id)
                 if evaluation is not None:

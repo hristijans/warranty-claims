@@ -30,12 +30,15 @@ const problem = ref<string>()
 const typing = ref(false)
 const draft = ref('')
 const failedSend = ref<{ id: string; text: string }>()
+const degraded = ref(false)
+const DEGRADED = 'Chat is unavailable. Use the Questions tab.'
 const pending = ref<Proposal>()
 const proposalFailure = ref<string>()
 const acting = ref(false)
 const scroller = ref<HTMLElement>()
 
 let token = ''
+let lastSent: { id: string; text: string } | undefined
 let lastEventId = 0
 let stopped = false
 let streamHandle: StreamHandle = { stopped: false }
@@ -106,10 +109,23 @@ function handle(event: ChatEvent) {
     case 'error':
       typing.value = false
       problem.value = event.message
+      // A failed reply keeps the typed text and offers Retry with the same message id.
+      if (event.code === 'failed') failedSend.value = lastSent
+      else if (event.code === 'degraded') degrade()
+      break
+    case 'degraded':
+      degrade()
       break
     case 'auth_expired':
       break
   }
+}
+
+function degrade() {
+  degraded.value = true
+  typing.value = false
+  problem.value = undefined
+  failedSend.value = undefined
 }
 
 async function freshToken(): Promise<boolean> {
@@ -171,7 +187,9 @@ async function authed(call: (t: string) => Promise<PostResult>): Promise<PostRes
 
 async function send(id: string, text: string) {
   problem.value = undefined
+  failedSend.value = undefined
   typing.value = true
+  lastSent = { id, text }
   put({ id, kind: 'technician', text })
   const result = await authed((t) => sendMessage(props.inspectionId, t, id, text))
   if (result.ok) {
@@ -179,13 +197,17 @@ async function send(id: string, text: string) {
     return
   }
   typing.value = false
+  if (result.event?.code === 'degraded') {
+    degrade()
+    return
+  }
   failedSend.value = { id, text }
   problem.value = result.event?.message ?? 'Could not send your message.'
 }
 
 function submitDraft() {
   const text = draft.value.trim()
-  if (!text || typing.value || forbidden.value) return
+  if (!text || typing.value || forbidden.value || degraded.value) return
   draft.value = ''
   void send(crypto.randomUUID(), text)
 }
@@ -272,8 +294,9 @@ const current = computed(() => state.value?.current ?? null)
         </div>
         <Banner v-if="proposalFailure" variant="warning" :message="proposalFailure" />
         <p v-if="typing" class="typing" aria-label="The assistant is typing">...</p>
+        <Banner v-if="problem" variant="danger" :message="problem" :action="failedSend ? { label: 'Retry' } : undefined" @action="retry" />
       </div>
-      <Banner v-if="problem" variant="danger" :message="problem" :action="failedSend ? { label: 'Retry' } : undefined" @action="retry" />
+      <Banner v-if="degraded" variant="info" :message="DEGRADED" />
       <SubmitInspection
         v-if="state?.done && state.editable"
         :inspection-id="inspectionId"
@@ -283,8 +306,8 @@ const current = computed(() => state.value?.current ?? null)
         @stale="loadState"
       />
       <form class="composer" @submit.prevent="submitDraft">
-        <InputText v-model="draft" type="text" placeholder="Type an answer..." aria-label="Type an answer" :disabled="typing" maxlength="1000" />
-        <Button label="Send" type="submit" :disabled="typing || !draft.trim()" />
+        <InputText v-model="draft" type="text" placeholder="Type an answer..." aria-label="Type an answer" :disabled="typing || degraded" maxlength="1000" />
+        <Button label="Send" type="submit" :disabled="typing || degraded || !draft.trim()" />
       </form>
     </section>
   </div>

@@ -33,14 +33,27 @@ export interface components {
              */
             type: "auth_expired";
         };
-        ChatEvent: components["schemas"]["AgentMessage"] | components["schemas"]["ProposalCreated"] | components["schemas"]["RecommendationReady"] | components["schemas"]["Typing"] | components["schemas"]["ErrorEvent"] | components["schemas"]["AuthExpired"];
+        ChatEvent: components["schemas"]["AgentMessage"] | components["schemas"]["ProposalCreated"] | components["schemas"]["RecommendationReady"] | components["schemas"]["Typing"] | components["schemas"]["ErrorEvent"] | components["schemas"]["Degraded"] | components["schemas"]["AuthExpired"];
+        /** Degraded */
+        Degraded: {
+            /**
+             * Message
+             * @default Chat is unavailable. Use the Questions tab.
+             */
+            message: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "degraded";
+        };
         /** ErrorEvent */
         ErrorEvent: {
             /**
              * Code
              * @enum {string}
              */
-            code: "too_long" | "empty" | "unavailable" | "blocked" | "closed" | "invalid";
+            code: "too_long" | "empty" | "unavailable" | "blocked" | "closed" | "invalid" | "failed" | "degraded";
             /** Message */
             message: string;
             /**

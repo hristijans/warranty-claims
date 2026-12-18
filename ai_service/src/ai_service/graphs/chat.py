@@ -9,7 +9,7 @@ from the views (AD-16), and a node makes no command call before `interrupt()`.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any, Protocol
@@ -21,10 +21,17 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
-from ai_service.chat.events import ErrorEvent, ProposalCreated, RecommendationReady
+from ai_service.chat.availability import Availability
+from ai_service.chat.events import (
+    FAILED_LINE,
+    Degraded,
+    ErrorEvent,
+    ProposalCreated,
+    RecommendationReady,
+)
 from ai_service.chat.messages import delimit
 from ai_service.checkpoint import NODE_DONE, NODE_INTAKE, ChatState
-from ai_service.models.errors import ModelError
+from ai_service.models.errors import BudgetExceeded, ModelError
 from ai_service.models.gateway import ModelGateway
 from ai_service.prompts import load_prompt
 from ai_service.views import ViewReader
@@ -33,6 +40,7 @@ from engine import FactType, NextQuestion, RuleSet, evaluate
 GATHERING = "gathering_evidence"
 PROMPT_ID = "chat_intake.v2"
 MAX_ATTEMPTS = 3
+MAX_FAILURES = 3
 DONE_LINE = "All questions are answered. You can submit the inspection."
 FILE_LINE = "This question needs a photo. Please use the Questions tab for it."
 TAB_LINE = "I could not read that as a valid answer. Please use the Questions tab for this one."
@@ -66,6 +74,7 @@ class Deps:
     gateway: ModelGateway
     proposer: Proposer
     emit: Callable[[int, BaseModel], None]
+    availability: Availability = field(default_factory=Availability)
 
 
 @dataclass(frozen=True)
@@ -189,7 +198,7 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
     async def sync(state: ChatState) -> dict[str, Any]:
         claim_id, iid = state["claim_id"], state["inspection_id"]
         live, situation, seq = await _read(reader, claim_id, iid)
-        if not live:
+        if not live or state.get("degraded"):
             return {"node": NODE_DONE}
         ids = _ids(state)
         if situation is None:
@@ -215,7 +224,9 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
         if asked not in ids:
             return {"node": NODE_INTAKE, "messages": [_say(asked, situation.question_text)]}
         messages = state.get("messages", [])
-        waiting = bool(messages) and isinstance(messages[-1], HumanMessage)
+        last = messages[-1] if messages else None
+        # A failed reply waits for an explicit resend; a reconnect never calls the model again.
+        waiting = isinstance(last, HumanMessage) and state.get("failed") != str(last.id or "")
         return {"node": "reply" if waiting else NODE_INTAKE}
 
     async def reply(state: ChatState, config: RunnableConfig) -> dict[str, Any]:
@@ -240,13 +251,21 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
                 Extraction,
                 reject=None if _is_text(situation.fact_type) else DECISION_WORDS.search,  # type: ignore[arg-type]
             )
-        except ModelError:
-            deps.emit(iid, ErrorEvent(code="unavailable", message="The assistant is unavailable."))
-            return {"node": NODE_INTAKE}
+        except ModelError as failure:
+            deps.availability.failure()
+            failures = int(state.get("failures", 0)) + 1
+            if isinstance(failure, BudgetExceeded) or failures >= MAX_FAILURES:
+                deps.emit(iid, Degraded())
+                return {"node": NODE_DONE, "degraded": True, "failures": failures}
+            deps.emit(iid, ErrorEvent(code="failed", message=FAILED_LINE))
+            return {"node": NODE_INTAKE, "failed": human_id, "failures": failures}
+        deps.availability.success()
         if not extracted.is_answer or extracted.value is None:
             text = f"I need an answer to this question: {situation.question_text}"
             return {
                 "node": NODE_INTAKE,
+                "failed": "",
+                "failures": 0,
                 "messages": [_say(f"reask-{iid}-{qid}-{seq}-{human_id}", text)],
             }
         user_id = str(config.get("configurable", {}).get("user_id", ""))
@@ -265,6 +284,8 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
             line = _confirmation_line(situation, proposal)
             return {
                 "node": "await_confirmation",
+                "failed": "",
+                "failures": 0,
                 "messages": [_say(f"prop-{iid}-{qid}-{seq}-{pid}", line)],
             }
         error = result.get("error") or {}
@@ -272,8 +293,17 @@ def build_chat_graph(saver: BaseCheckpointSaver[Any], deps: Deps) -> Any:
             prefix = f"hint-{iid}-{qid}-{seq}-"
             attempt = sum(1 for i in _ids(state) if i.startswith(prefix)) + 1
             text = TAB_LINE if attempt >= MAX_ATTEMPTS else _hint(error)
-            return {"node": NODE_INTAKE, "messages": [_say(f"{prefix}{attempt}", text)]}
-        return {"node": NODE_INTAKE}  # stale or not askable: the next sync re-reads
+            return {
+                "node": NODE_INTAKE,
+                "failed": "",
+                "failures": 0,
+                "messages": [_say(f"{prefix}{attempt}", text)],
+            }
+        return {
+            "node": NODE_INTAKE,
+            "failed": "",
+            "failures": 0,
+        }  # stale or not askable: the next sync re-reads
 
     async def await_confirmation(state: ChatState) -> dict[str, Any]:
         answer = interrupt({"waiting_for": "confirmation"})  # nothing may happen before this line
