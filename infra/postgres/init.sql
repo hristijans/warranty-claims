@@ -8,6 +8,8 @@ CREATE ROLE :"ai_user" LOGIN PASSWORD :'ai_password';
 
 REVOKE ALL ON DATABASE :"db_name" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"db_name" TO :"owner_user", :"app_user", :"ai_user";
+-- Migrations create the ai and ai_read schemas, which needs CREATE on the database.
+GRANT CREATE ON DATABASE :"db_name" TO :"owner_user";
 
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO :"owner_user";
