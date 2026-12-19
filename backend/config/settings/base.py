@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     "claims",
     "notifications",
     "policies",
+    "evals",
     "health",
 ]
 
@@ -79,6 +80,8 @@ CHAT_TOKEN_TTL_SECONDS = int(optional("CHAT_TOKEN_TTL_SECONDS", "300"))
 AI_BROKER_URL = optional("AI_BROKER_URL", "")
 # Off by default: extraction then ends in Ready for review exactly as before. When on, extraction
 # hands the policy to the drafting agent and the policy stays Ingesting until drafting ends.
+# The Builder's token for the evaluation pipeline endpoints; empty disables them.
+EVAL_BUILDER_TOKEN = optional("EVAL_BUILDER_TOKEN", "")
 POLICY_DRAFTING_ENABLED = optional("POLICY_DRAFTING_ENABLED", "") in ("1", "true", "yes")
 # Extraction results carry the whole policy text as JSON (up to 5M characters).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024 * 1024

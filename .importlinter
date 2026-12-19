@@ -11,6 +11,7 @@ root_packages =
     customers
     claims
     notifications
+    evals
 include_external_packages = True
 
 [importlinter:contract:engine-is-pure]
@@ -28,6 +29,7 @@ forbidden_modules =
     customers
     claims
     notifications
+    evals
     ai_service
     django
     ninja
@@ -51,6 +53,7 @@ source_modules =
     customers
     claims
     notifications
+    evals
 allow_indirect_imports = True
 forbidden_modules =
     engine.*
@@ -68,6 +71,7 @@ source_modules =
     customers
     claims
     notifications
+    evals
 forbidden_modules =
     ai_service
 

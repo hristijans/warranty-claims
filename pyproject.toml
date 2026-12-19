@@ -71,5 +71,6 @@ env = [
     "DJANGO_INSECURE_COOKIES=1",
     "AI_BROKER_URL=memory://",
     "AI_SERVICE_TOKEN=test-service-token",
+    "EVAL_BUILDER_TOKEN=test-builder-token",
     "CHAT_TOKEN_SECRET=test-chat-secret",
 ]

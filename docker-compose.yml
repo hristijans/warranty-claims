@@ -64,6 +64,7 @@ services:
       CHAT_TOKEN_SECRET: ${CHAT_TOKEN_SECRET:?CHAT_TOKEN_SECRET is required}
       AI_BROKER_URL: redis://valkey:6379/1
       POLICY_DRAFTING_ENABLED: ${POLICY_DRAFTING_ENABLED:-}
+      EVAL_BUILDER_TOKEN: ${EVAL_BUILDER_TOKEN:-}
       MEDIA_ROOT: /data/media
     volumes:
       - mediadata:/data/media
@@ -121,6 +122,7 @@ services:
       AI_BUDGET_POLICY_EMBED_TOKENS: ${AI_BUDGET_POLICY_EMBED_TOKENS:-1000000}
       # "full" gives the drafting agent the whole policy; "rag" gives it a clause search instead.
       AI_DRAFT_MODE: ${AI_DRAFT_MODE:-full}
+      EVAL_BUILDER_TOKEN: ${EVAL_BUILDER_TOKEN:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:

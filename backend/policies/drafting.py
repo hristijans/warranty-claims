@@ -161,10 +161,12 @@ def close_run(
         ).count(),
     }
     run.save()
-    upload = PolicyUpload.objects.select_for_update().get(pk=version.upload_id)
+    upload = PolicyUpload.all_objects.select_for_update().get(pk=version.upload_id)
     if upload.status == UploadStatus.INGESTING:
         upload.status = UploadStatus.READY_FOR_REVIEW
         upload.save(update_fields=["status"])
+    if upload.eval_run_id:
+        return  # an evaluation draft is never announced to anyone
     # A later run tells the Admin again: replace the old notice so it shows as new.
     Notification.objects.filter(
         kind=POLICY_READY, target_id=str(version.pk), recipient=upload.uploaded_by

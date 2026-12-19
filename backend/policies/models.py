@@ -23,6 +23,18 @@ class AttemptStatus(models.TextChoices):
     FAILED = "failed", "Failed"
 
 
+class ProductUploads(models.Manager["PolicyUpload"]):
+    """The default manager: uploads made for evaluation runs are never product data."""
+
+    def get_queryset(self) -> models.QuerySet["PolicyUpload"]:
+        return super().get_queryset().filter(eval_run_id="")
+
+
+class ProductVersions(models.Manager["PolicyVersion"]):
+    def get_queryset(self) -> models.QuerySet["PolicyVersion"]:
+        return super().get_queryset().filter(upload__eval_run_id="")
+
+
 class PolicyUpload(models.Model):
     """An uploaded policy document with its brand and battery types."""
 
@@ -36,6 +48,12 @@ class PolicyUpload(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # Set only by the Builder's pipeline evaluation (Epic 10). Such an upload and its draft are
+    # invisible to every product query: `objects` skips them, `all_objects` does not.
+    eval_run_id = models.CharField(max_length=32, blank=True, default="")
+
+    objects = ProductUploads()
+    all_objects = models.Manager["PolicyUpload"]()
 
     def __str__(self) -> str:
         return f"{type(self).__name__} {self.pk}"
@@ -110,6 +128,9 @@ class PolicyVersion(models.Model):
     archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ProductVersions()
+    all_objects = models.Manager["PolicyVersion"]()
 
     def __str__(self) -> str:
         return f"{type(self).__name__} {self.pk}"

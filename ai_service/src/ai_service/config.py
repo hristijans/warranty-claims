@@ -70,3 +70,10 @@ def drafting_mode() -> str:
     if mode not in ("full", "rag"):
         raise RuntimeError("AI_DRAFT_MODE must be 'full' or 'rag'")
     return mode
+
+
+def eval_builder_token() -> str:
+    token = os.environ.get("EVAL_BUILDER_TOKEN")
+    if not token:
+        raise RuntimeError("EVAL_BUILDER_TOKEN is required")
+    return token

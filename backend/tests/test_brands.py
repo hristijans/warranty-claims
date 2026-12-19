@@ -390,7 +390,9 @@ AI_COMMANDS = {
     "draft.flag_ambiguity",
     "draft.finish",
     "draft.again",
-}  # service-token commands, replays in test_model_calls.py, test_proposals.py, test_draft_agent.py
+    "eval.pipeline_start",
+    "eval.pipeline_complete",
+}  # token commands; replays live in their own test files (proposals, drafting, evals)
 
 POLICY_COMMANDS = {
     "policy_upload.create",

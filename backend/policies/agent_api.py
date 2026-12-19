@@ -184,12 +184,12 @@ def open_work(ctx: CommandContext, upload_id: str, run_id: str) -> Work:
     """Lock the draft for a write. The agent needs a run that is still open, an Admin to act for,
     and a version that is still editable: an approved or archived one is never touched."""
     _acting_admin(ctx)
-    upload = PolicyUpload.objects.filter(
+    upload = PolicyUpload.all_objects.filter(
         pk=_parse_id(upload_id, "Upload"), deleted_at__isnull=True
     ).first()
     if upload is None:
         raise validation_error("Upload does not exist")
-    version = PolicyVersion.objects.select_for_update().filter(upload=upload).first()
+    version = PolicyVersion.all_objects.select_for_update().filter(upload=upload).first()
     if version is None:
         raise validation_error("Upload has no policy version")
     if version.status not in editor.EDITABLE:
@@ -529,10 +529,10 @@ def read_context(request: HttpRequest, upload_id: str, run_id: str) -> Any:
                 ).exists()
             ):
                 raise CommandError(ErrorCode.FORBIDDEN_PRINCIPAL, "Role not permitted")
-            upload = PolicyUpload.objects.filter(
+            upload = PolicyUpload.all_objects.filter(
                 pk=_parse_id(upload_id, "Upload"), deleted_at__isnull=True
             ).first()
-            version = PolicyVersion.objects.filter(upload=upload).first() if upload else None
+            version = PolicyVersion.all_objects.filter(upload=upload).first() if upload else None
             run = (
                 DraftRun.objects.filter(version=version, run_id=run_id).first() if version else None
             )
@@ -601,10 +601,10 @@ def finish_run(
 
     def handle(ctx: CommandContext) -> FinishOut:
         _acting_admin(ctx)
-        upload = PolicyUpload.objects.filter(
+        upload = PolicyUpload.all_objects.filter(
             pk=_parse_id(upload_id, "Upload"), deleted_at__isnull=True
         ).first()
-        version = PolicyVersion.objects.select_for_update().filter(upload=upload).first()
+        version = PolicyVersion.all_objects.select_for_update().filter(upload=upload).first()
         run = (
             DraftRun.objects.select_for_update()
             .select_related("version")
