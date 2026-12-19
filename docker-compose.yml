@@ -153,8 +153,23 @@ services:
       AI_BROKER_URL: redis://valkey:6379/1
       BACKEND_URL: http://backend:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN is required}
+      # Drafting runs here: it needs the model configuration and, for the retrieval index, the
+      # AI database role.
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_AI_USER: ${POSTGRES_AI_USER:?POSTGRES_AI_USER is required}
+      POSTGRES_AI_PASSWORD: ${POSTGRES_AI_PASSWORD:?POSTGRES_AI_PASSWORD is required}
+      AI_MODEL_POLICY_DRAFT: ${AI_MODEL_POLICY_DRAFT:-fake:scripted}
+      AI_BUDGET_POLICY_DRAFT_TOKENS: ${AI_BUDGET_POLICY_DRAFT_TOKENS:-1000000}
+      AI_MODEL_POLICY_EMBED: ${AI_MODEL_POLICY_EMBED:-fake:embed}
+      AI_BUDGET_POLICY_EMBED_TOKENS: ${AI_BUDGET_POLICY_EMBED_TOKENS:-1000000}
+      AI_DRAFT_MODE: ${AI_DRAFT_MODE:-full}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       valkey:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
       backend:
         condition: service_healthy

@@ -9,14 +9,17 @@ import httpx
 from ai_service import config
 from ai_service.celery_app import app
 from ai_service.drafting.client import DraftClient
+from ai_service.drafting.index import PgIndexStore
 from ai_service.graphs import compile as compile_graph
 from ai_service.models.audit import BackendAudit
 from ai_service.models.gateway import ModelGateway
 from ai_service.models.registry import ModelRegistry
+from ai_service.views import open_pool
 
 log = logging.getLogger(__name__)
 
-MAX_RETRIES = 3
+FINISH_ATTEMPTS = 4
+FINISH_DELAY = 1.0
 
 
 async def execute(
@@ -41,39 +44,59 @@ async def execute(
             "mode": deps.mode,
             "prompt_id": prompt_id,
         }
-    except httpx.HTTPError:
-        raise
     except Exception:
         log.exception("drafting run %s crashed", deps.run_id)
         body = {"outcome": "failed", "reason": "error", "mode": deps.mode, "prompt_id": prompt_id}
-    await deps.client.finish(deps.upload_id, deps.run_id, body, on_behalf_of=deps.on_behalf_of)
+    await _finish(deps, body)
     return body
+
+
+async def _finish(deps: compile_graph.Deps, body: dict[str, Any]) -> None:
+    """Report the end of the run, retrying only this call. Re-running the whole draft would spend
+    the model again and send different payloads under the same idempotency keys; the finish
+    command is idempotent, and a run that still cannot be closed is closed by the stale-run
+    command on the backend."""
+    for attempt in range(FINISH_ATTEMPTS):
+        try:
+            await deps.client.finish(
+                deps.upload_id, deps.run_id, body, on_behalf_of=deps.on_behalf_of
+            )
+            return
+        except httpx.HTTPError:
+            if attempt == FINISH_ATTEMPTS - 1:
+                raise
+            await asyncio.sleep(FINISH_DELAY * 2**attempt)
 
 
 async def _main(upload_id: int, run_id: str, on_behalf_of: str) -> dict[str, Any]:
     audit = BackendAudit()
     client = DraftClient()
+    mode = config.drafting_mode()
+    pool = open_pool() if mode == "rag" and config.database_configured() else None
     try:
+        if pool is not None:
+            await pool.open()
         deps = compile_graph.Deps(
             client=client,
             gateway=ModelGateway(ModelRegistry(), audit),
             upload_id=upload_id,
             run_id=run_id,
             on_behalf_of=on_behalf_of,
-            mode=config.drafting_mode(),
+            mode=mode,
+            store=PgIndexStore(pool) if pool is not None else None,
         )
         return await execute(deps)
     finally:
+        if pool is not None:
+            await pool.close()
         await client.aclose()
         await audit.aclose()
 
 
-@app.task(name="ai.draft_policy", bind=True, max_retries=MAX_RETRIES, acks_late=True)
-def draft_policy(self, upload_id: int, run_id: str, on_behalf_of: str) -> None:  # type: ignore[no-untyped-def]
+@app.task(name="ai.draft_policy", acks_late=True)
+def draft_policy(upload_id: int, run_id: str, on_behalf_of: str) -> None:
     try:
         asyncio.run(_main(upload_id, run_id, on_behalf_of))
-    except httpx.HTTPError as exc:
-        # The backend could not be reached to report; finish is idempotent, so try again.
-        if self.request.retries < MAX_RETRIES:
-            raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 1)) from exc
+    except httpx.HTTPError:
+        # Never run the draft twice. `expire_stale_drafts` closes the run as failed.
         log.error("could not close drafting run %s", run_id)

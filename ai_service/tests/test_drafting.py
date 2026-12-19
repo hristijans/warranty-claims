@@ -4,6 +4,7 @@
 import json
 from typing import Any
 
+import httpx
 import pytest
 from langchain_core.embeddings import Embeddings
 
@@ -366,3 +367,26 @@ async def test_an_embedding_failure_fails_the_run_and_does_not_switch_modes() ->
     assert body["outcome"] == "failed" and body["reason"] == "model" and body["mode"] == "rag"
     assert backend.items == [] and model.seen == [] and store.saved == []
     assert [e["outcome"] for _, e in sink.events] == ["error"]
+
+
+@pytest.mark.anyio
+async def test_only_the_finish_call_is_retried_and_the_draft_runs_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ai_service.drafting import tasks  # noqa: PLC0415
+
+    monkeypatch.setattr(tasks, "FINISH_DELAY", 0.0)
+    deps, backend, model, *_ = _deps(SCRIPT)
+    calls = {"n": 0}
+    real = backend.finish
+
+    async def flaky(*a: Any, **kw: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise httpx.ConnectError("down")
+        await real(*a, **kw)
+
+    backend.finish = flaky  # type: ignore[method-assign]
+    body = await execute(deps)
+    assert body["outcome"] == "success" and calls["n"] == 3
+    assert len(model.seen) == len(SCRIPT) and len(backend.finished) == 1

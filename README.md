@@ -55,6 +55,31 @@ docker rm -f wc-test-pg   # when finished
 
 Toolchain versions: `docs/toolchain-versions.md`.
 
+## AI drafting of policies
+
+Off by default. Set `POLICY_DRAFTING_ENABLED=1` (backend) and a model for `AI_MODEL_POLICY_DRAFT`
+with its `AI_BUDGET_POLICY_DRAFT_TOKENS` (ai_service). After extraction the policy stays
+"Ingesting" while the agent drafts; it then reaches "Ready for review" whether drafting worked or
+not. `AI_DRAFT_MODE=rag` gives the agent a clause search instead of the whole text and needs
+`AI_MODEL_POLICY_EMBED`. Schedule `python manage.py expire_stale_drafts` so a run whose worker
+died is closed as failed.
+
+## Evaluation harness (Builder only, no screens)
+
+Set `EVAL_BUILDER_TOKEN` in the backend and ai_service environments.
+
+```bash
+cd backend
+python manage.py eval seed --policy 1                      # the 12 V / 14.05 V example
+python manage.py eval case add --policy 1 --name "..." --answer "Voltage=12" --expected reject
+python manage.py eval case list --policy 1
+python manage.py eval run engine --version 3 --ci         # fails on a wrongly approved case
+python manage.py eval show 5 --ci
+python manage.py eval compare 5 6 [--summary] [--save]
+# whole drafting pipeline (fake model by default; a real one needs --allow-real-model)
+uv run python -m ai_service.evals.pipeline --policy 1 [--mode rag]
+```
+
 ## Definition of done
 
 A story is done when all of these hold:
