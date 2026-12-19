@@ -10,3 +10,6 @@ frontend/dist/
 .idea/
 frontend/src/**/__screenshots__/
 backend/media/
+
+# Local notes and drafts, never committed
+documents/
