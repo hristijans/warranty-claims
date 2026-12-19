@@ -390,3 +390,24 @@ async def test_only_the_finish_call_is_retried_and_the_draft_runs_once(
     body = await execute(deps)
     assert body["outcome"] == "success" and calls["n"] == 3
     assert len(model.seen) == len(SCRIPT) and len(backend.finished) == 1
+
+
+@pytest.mark.anyio
+async def test_finishing_after_only_refusals_is_not_accepted() -> None:
+    bad = step("propose_guidance", clause_id="nope")
+    good = step("propose_guidance", clause_id=CLAUSES[0]["id"])
+    deps, backend, *_ = _deps([bad, step("finish"), good, step("finish")])
+    body = await execute(deps)
+    assert body["outcome"] == "success" and len(backend.items) == 1  # it had to retry first
+    deps, backend, *_ = _deps([bad] + [step("finish")] * 10)
+    assert (await execute(deps))["outcome"] == "failed"
+
+
+@pytest.mark.anyio
+async def test_a_draft_with_no_rule_is_sent_back_before_it_may_finish() -> None:
+    rule = step("propose_rule", condition={}, outcome="reject", clause_id=CLAUSES[0]["id"])
+    deps, backend, model, *_ = _deps([step("finish"), rule, step("finish")])
+    body = await execute(deps)
+    assert body["outcome"] == "success"
+    assert [i["path"] for i in backend.items] == ["rules"]
+    assert len(model.seen) == 3  # the first finish was refused, not accepted

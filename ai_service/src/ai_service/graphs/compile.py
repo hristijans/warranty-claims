@@ -28,7 +28,8 @@ PROMPT_ID = "policy_draft.v1"
 TASK = "policy_draft"
 EMBED_TASK = "policy_embed"
 MAX_STEPS = 80
-MAX_CONSECUTIVE_ERRORS = 5
+MAX_CONSECUTIVE_ERRORS = 8
+MAX_NUDGES = 2
 AUDIT_RETRIES = 3
 OPEN, CLOSE = "<policy_clause", "</policy_clause>"
 FULL_NOTE = "You are given every clause of the policy."
@@ -143,7 +144,7 @@ def build_graph(deps: Deps) -> Any:
 
     async def draft(state: DraftState) -> DraftState:
         transcript = list(state.get("transcript", []))
-        errors = steps = 0
+        errors = steps = created = refused = rules = nudges = 0
         done = False
         try:
             while steps < MAX_STEPS and not done:
@@ -152,7 +153,27 @@ def build_graph(deps: Deps) -> Any:
                     step = await next_step({**state, "transcript": transcript})
                 except ModelError as exc:
                     raise DraftFailed(_reason(exc)) from exc
+                log.info("draft %s step %d: %s", deps.run_id, steps, step.tool)
                 if step.tool == "finish":
+                    if created == 0 and refused > 0:
+                        # Giving up after refusals with nothing accepted is not a finished draft.
+                        transcript.append(
+                            f"step {steps}: finish refused: nothing was accepted yet; "
+                            "fix the refused proposals above and retry"
+                        )
+                        errors += 1
+                        if errors >= MAX_CONSECUTIVE_ERRORS:
+                            raise DraftFailed("invalid")
+                        continue
+                    if rules == 0 and nudges < MAX_NUDGES:
+                        # A draft without a single rule decides nothing; ask once or twice more.
+                        nudges += 1
+                        transcript.append(
+                            f"step {steps}: finish refused: no rule has been accepted yet. "
+                            "Propose a rule for each clause that decides replace, repair or "
+                            "reject, using the fact ids above, then finish."
+                        )
+                        continue
                     done = True
                     break
                 spec = tools.by_name(step.tool, deps.mode)
@@ -185,14 +206,17 @@ def build_graph(deps: Deps) -> Any:
                             f"step {steps}: {spec.name} -> {result['status']} {result['item_id']}"
                         )
                         errors = 0
+                        created += 1
+                        rules += spec.name == "propose_rule"
                     else:
                         error = envelope.get("error", {})
                         if error.get("code") == "ForbiddenPrincipal":
                             raise DraftFailed("error")
-                        transcript.append(
-                            f"step {steps}: {spec.name} refused: {str(error.get('message'))[:200]}"
-                        )
+                        reason = f"{error.get('message')} {error.get('details') or ''}"[:300]
+                        log.warning("draft %s: %s refused: %s", deps.run_id, spec.name, reason)
+                        transcript.append(f"step {steps}: {spec.name} refused: {reason}")
                         errors += 1
+                        refused += 1
                 if errors >= MAX_CONSECUTIVE_ERRORS:
                     raise DraftFailed("invalid")
         except DraftFailed as exc:

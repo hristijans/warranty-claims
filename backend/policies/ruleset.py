@@ -69,7 +69,9 @@ def check(rule_set: RuleSet) -> None:
         validate_rule_set(rule_set)
     except RuleSetInvalid as exc:
         first = exc.violations[0]
-        raise validation_error(_CAUSES.get(first.code) or first.message or str(exc)) from None
+        cause = _CAUSES.get(first.code)
+        message = f"{cause} ({first.message})" if cause and first.message else cause
+        raise validation_error(message or first.message or str(exc)) from None
 
 
 def first_error(exc: ValidationError) -> str:
